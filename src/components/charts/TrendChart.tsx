@@ -46,9 +46,6 @@ export function TrendChart<T extends { day: string }>({
     return out
   }, [data, series])
 
-  // Keep every Nth tick so labels never collide on narrow screens.
-  const tickInterval = Math.max(0, Math.floor(data.length / 7) - 1)
-
   return (
     <div>
       {series.length > 1 ? (
@@ -70,7 +67,7 @@ export function TrendChart<T extends { day: string }>({
 
       <div style={{ height }}>
         <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={data} margin={{ top: 6, right: 8, bottom: 0, left: -12 }}>
+          <AreaChart data={data} margin={{ top: 6, right: 20, bottom: 0, left: -12 }}>
             <defs>
               {series.map((s) => (
                 <linearGradient key={s.key} id={`fill-${s.key}`} x1="0" y1="0" x2="0" y2="1">
@@ -85,7 +82,10 @@ export function TrendChart<T extends { day: string }>({
             <XAxis
               dataKey="day"
               tickFormatter={(v: string) => shortDayLabel(v, locale)}
-              interval={tickInterval}
+              // Let the chart drop labels that would collide: a phone fits far
+              // fewer dates across than a desktop, so a fixed stride overlaps.
+              interval="preserveStartEnd"
+              minTickGap={18}
               tickLine={false}
               axisLine={{ stroke: theme.baseline }}
               tick={{ fill: theme['text-muted'], fontSize: 11 }}

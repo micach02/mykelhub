@@ -28,7 +28,7 @@ export function SearchInput({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         aria-label={placeholder}
-        className="h-10 w-full rounded-xl border-0 bg-surface pr-9 pl-9.5 text-sm text-ink shadow-(--shadow-inset-sm) transition-shadow placeholder:text-muted focus:ring-2 focus:ring-brand/45 focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+        className="h-10 w-full rounded-xl border-0 bg-surface-pop pr-9 pl-9.5 text-sm text-ink shadow-(--shadow-inset) transition-shadow placeholder:text-muted focus:ring-2 focus:ring-brand/45 focus:outline-none [&::-webkit-search-cancel-button]:hidden"
       />
       {value ? (
         <button

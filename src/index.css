@@ -5,48 +5,74 @@
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
 /* ---------------------------------------------------------------------------
-   Palette. Light values live on :root; the dark block redefines only the
-   values, never the roles. Chart series follow the validated categorical
-   order (see the data-viz reference palette) and are never cycled.
+   The tindahan look: a neighbourhood sari-sari store. Kraft-paper walls behind
+   the wire mesh of the shop window, a sunny yellow signboard with red
+   lettering, a striped awning, and warm wood-brown ink. Light values live on
+   :root; the dark block (the same store at night, under a warm bulb)
+   redefines only the values, never the roles.
+
+   Chart series are a validated categorical order (sign red, jar-lid teal,
+   leaf green, ube, kraft brown, blue, marigold, pink), checked for colour-
+   blind separation against these surfaces in both modes. Never cycle them.
 --------------------------------------------------------------------------- */
 :root {
   color-scheme: light;
 
-  /* Soft UI: the page and everything on it share one base colour. Shapes are
-     moulded out of it by light from the top left: a highlight on that side,
-     a shadow on the other. Wells and fills sit a shade deeper. */
-  --plane: #e8ecf2;
-  --surface-1: #e8ecf2;
-  --surface-2: #e0e5ec;
-  --surface-3: #d6dce5;
+  /* The page: manila paper seen through the window mesh, sun from above. */
+  --plane: #f5eddc;
+  --mesh: rgb(122 84 40 / 0.055);
+  --plane-glow: rgb(255 214 120 / 0.38);
+  --plane-image:
+    radial-gradient(64rem 30rem at 50% -12%, var(--plane-glow), transparent 70%),
+    repeating-linear-gradient(45deg, var(--mesh) 0 1px, transparent 1px 22px),
+    repeating-linear-gradient(-45deg, var(--mesh) 0 1px, transparent 1px 22px);
 
-  /* Text stays dark and firm; softness is for shapes, not for reading. */
-  --text-primary: #1c2330;
-  --text-secondary: #485263;
-  --text-muted: #687284;
+  /* Cards are fresh paper; wells and fills are a shade of kraft deeper. */
+  --surface-1: #fffbf3;
+  --surface-2: #f8efde;
+  --surface-3: #efe2c8;
+  /* Menus, pop-ups and notices float over the page, so they are fully solid. */
+  --surface-pop: #fffdf8;
 
-  --border: rgba(126, 142, 168, 0.2);
-  --border-strong: rgba(126, 142, 168, 0.38);
-  --edge: rgba(255, 255, 255, 0.55);
-  --grid: #d5dbe4;
-  --baseline: #b3bccb;
+  /* Wood-brown ink: warm, but dark and firm enough to read at a glance. */
+  --text-primary: #2b1c10;
+  --text-secondary: #5b4431;
+  --text-muted: #7c6450;
 
-  --neu-light: rgba(255, 255, 255, 0.92);
-  --neu-dark: rgba(158, 172, 196, 0.6);
+  --border: rgb(122 84 40 / 0.15);
+  --border-strong: rgb(122 84 40 / 0.28);
+  --edge: rgb(122 84 40 / 0.13);
+  --grid: #efe3cd;
+  --baseline: #cdb895;
 
-  --brand: #2a78d6;
-  --brand-strong: #1f63b8;
+  /* Rust red: links, the active page, icons, the focus ring. */
+  --brand: #b83c14;
+  --brand-strong: #962f0e;
   --brand-ink: #ffffff;
-  --brand-soft: #d9e6f8;
+  --brand-soft: rgb(184 60 20 / 0.1);
 
-  --series-1: #2a78d6;
-  --series-2: #eb6834;
-  --series-3: #1baf7a;
-  --series-4: #eda100;
-  --series-5: #e87ba4;
-  --series-6: #008300;
-  --series-7: #4a3aa7;
-  --series-8: #e34948;
+  /* The main action is painted like the signboard: sunny yellow, dark ink.
+     Red stays free for danger, so "Record sale" never looks like "Delete". */
+  --primary-fill: linear-gradient(180deg, #fdd257, #f6b91c);
+  --primary-ink: #2b1c10;
+  --primary-edge: #c98c00;
+
+  /* The signboard, the awning, and the soft yellow behind icons. */
+  --sign: #f8c537;
+  --sign-ink: #a3241b;
+  --sign-frame: #6b4423;
+  --sign-soft: #fcefc6;
+  --awning-a: #c8461f;
+  --awning-b: #fff4de;
+
+  --series-1: #c8461f;
+  --series-2: #00879f;
+  --series-3: #4f9a2a;
+  --series-4: #8a4fb0;
+  --series-5: #9c5a2c;
+  --series-6: #2f6fc0;
+  --series-7: #b07d00;
+  --series-8: #d24f84;
 
   --status-good: #0ca30c;
   --status-warning: #fab219;
@@ -56,162 +82,85 @@
   --delta-up: #006300;
   --delta-down: #d03b3b;
 
-  /* Raised, from large to small, then pressed in. Built from the two light
-     colours, so dark mode only has to redefine those. */
-  --shadow-card: 9px 9px 20px var(--neu-dark), -9px -9px 20px var(--neu-light);
-  --shadow-raise: 6px 6px 14px var(--neu-dark), -6px -6px 14px var(--neu-light);
-  --shadow-control: 4px 4px 9px var(--neu-dark), -4px -4px 9px var(--neu-light);
-  --shadow-pop: 16px 16px 36px var(--neu-dark), -12px -12px 30px var(--neu-light);
-  --shadow-inset: inset 4px 4px 8px var(--neu-dark), inset -4px -4px 8px var(--neu-light);
-  --shadow-inset-sm: inset 2px 2px 5px var(--neu-dark), inset -2px -2px 5px var(--neu-light);
+  /* Paper lifted off the counter, from large to small, then pressed in. */
+  --shadow-card: 0 1px 0 rgb(122 84 40 / 0.06), 0 10px 24px -16px rgb(92 58 18 / 0.35);
+  --shadow-raise: 0 1px 0 rgb(122 84 40 / 0.08), 0 14px 30px -16px rgb(92 58 18 / 0.4);
+  --shadow-control:
+    inset 0 -2px 0 rgb(122 84 40 / 0.1), 0 0 0 1px var(--border-strong),
+    0 1px 2px rgb(92 58 18 / 0.08);
+  --shadow-primary:
+    inset 0 -2px 0 rgb(0 0 0 / 0.1), inset 0 1px 0 rgb(255 255 255 / 0.5),
+    0 0 0 1px var(--primary-edge), 0 6px 14px -8px rgb(201 140 0 / 0.75);
+  --shadow-pop: 0 0 0 1px var(--edge), 0 24px 56px -20px rgb(60 36 10 / 0.45);
+  --shadow-inset: inset 0 0 0 1px var(--border-strong), inset 0 2px 4px rgb(92 58 18 / 0.06);
+  --shadow-inset-sm: inset 0 0 0 1px var(--border), inset 0 1px 2px rgb(92 58 18 / 0.05);
 
-  /* What the futuristic style adds, switched off here. */
-  --shadow-primary: var(--shadow-control);
-  --brand-fill: none;
-  --plane-image: none;
-  --plane-size: auto;
-  --font-display: 'Inter Variable', system-ui, sans-serif;
+  --font-display: 'Bricolage Grotesque Variable', 'Inter Variable', system-ui, sans-serif;
 
-  /* Menus, pop-ups and notices float over the page, so they are fully solid
-     in every style: even a little see-through shows the page's text. */
-  --surface-pop: var(--surface-1);
+  /* Friendly painted-sign corners: rounder than a form, flatter than a pillow. */
+  --radius-3xl: 1.25rem;
+  --radius-2xl: 0.875rem;
 }
 
 [data-theme='dark'] {
   color-scheme: dark;
 
-  --plane: #23272e;
-  --surface-1: #23272e;
-  --surface-2: #1e2127;
-  --surface-3: #2b3038;
+  /* The same store after dark: a warm bulb over brown wood. */
+  --plane: #18120d;
+  --mesh: rgb(255 220 170 / 0.035);
+  --plane-glow: rgb(255 176 64 / 0.12);
 
-  --text-primary: #eef0f4;
-  --text-secondary: #b1b8c4;
-  --text-muted: #8c94a2;
+  --surface-1: #231b14;
+  --surface-2: #2b2219;
+  --surface-3: #352a1f;
+  --surface-pop: #261d16;
 
-  --border: rgba(255, 255, 255, 0.06);
-  --border-strong: rgba(255, 255, 255, 0.12);
-  --edge: rgba(255, 255, 255, 0.04);
-  --grid: #2f343c;
-  --baseline: #3e444e;
+  --text-primary: #f6ecdc;
+  --text-secondary: #d2c0a6;
+  --text-muted: #a8937a;
 
-  --neu-light: rgba(255, 255, 255, 0.05);
-  --neu-dark: rgba(0, 0, 0, 0.5);
+  --border: rgb(255 226 180 / 0.09);
+  --border-strong: rgb(255 226 180 / 0.17);
+  --edge: rgb(255 226 180 / 0.08);
+  --grid: #30261c;
+  --baseline: #4b3e2f;
 
-  --brand: #3987e5;
-  --brand-strong: #5b9cec;
-  --brand-ink: #ffffff;
-  --brand-soft: #142039;
+  --brand: #f2875a;
+  --brand-strong: #f6a07a;
+  --brand-ink: #1d1309;
+  --brand-soft: rgb(242 135 90 / 0.14);
 
-  --series-1: #3987e5;
-  --series-2: #d95926;
-  --series-3: #199e70;
-  --series-4: #c98500;
-  --series-5: #d55181;
-  --series-6: #008300;
-  --series-7: #9085e9;
-  --series-8: #e66767;
+  --primary-fill: linear-gradient(180deg, #f8c843, #eeae17);
+  --primary-ink: #1d1309;
+  --primary-edge: #b98300;
+
+  --sign: #f0bd36;
+  --sign-ink: #8f1f17;
+  --sign-frame: #3d2814;
+  --sign-soft: rgb(248 197 55 / 0.13);
+  --awning-a: #b9432a;
+  --awning-b: #e8d9bf;
+
+  --series-1: #e0643a;
+  --series-2: #1ba3b5;
+  --series-3: #5fae36;
+  --series-4: #a678d6;
+  --series-5: #c07a45;
+  --series-6: #4f8fe0;
+  --series-7: #c08a0a;
+  --series-8: #e0749e;
 
   --delta-up: #0ca30c;
 
-  /* The shadow recipes above pick up these darker light colours as they are. */
-}
-
-/* ---------------------------------------------------------------------------
-   Futuristic style. Glass panels over a deep field lit by soft colour glows,
-   with hairline edges that catch the light instead of moulded shadows, and a
-   blue-to-violet accent. It overrides the values above, naming only what
-   changes, and works in light and dark like the soft style does.
---------------------------------------------------------------------------- */
-[data-style='futuristic'] {
-  --plane: #eef1fb;
-  --plane-image:
-    linear-gradient(var(--plane-grid) 1px, transparent 1px),
-    linear-gradient(90deg, var(--plane-grid) 1px, transparent 1px),
-    radial-gradient(56rem 38rem at 12% 0%, rgb(56 189 248 / 0.3), transparent 62%),
-    radial-gradient(50rem 36rem at 92% 8%, rgb(139 92 246 / 0.28), transparent 62%),
-    radial-gradient(46rem 32rem at 60% 105%, rgb(99 102 241 / 0.16), transparent 62%);
-  --plane-size: 36px 36px, 36px 36px, auto, auto, auto;
-  --plane-grid: rgb(79 70 229 / 0.06);
-
-  --surface-1: rgb(255 255 255 / 0.7);
-  --surface-2: rgb(238 242 255 / 0.75);
-  --surface-3: rgb(224 231 255 / 0.85);
-  --surface-pop: rgb(250 251 255);
-
-  --text-primary: #0b1020;
-  --text-secondary: #3e4762;
-  --text-muted: #626c88;
-
-  --border: rgb(99 102 241 / 0.14);
-  --border-strong: rgb(99 102 241 / 0.3);
-  --edge: rgb(99 102 241 / 0.2);
-  --grid: rgb(99 102 241 / 0.12);
-  --baseline: rgb(99 102 241 / 0.3);
-
-  --brand: #4f46e5;
-  --brand-strong: #4338ca;
-  --brand-soft: rgb(79 70 229 / 0.1);
-  --brand-fill: linear-gradient(135deg, #2563eb, #7c3aed);
-  --glow: rgb(99 102 241 / 0.4);
-
-  --neu-dark: rgb(30 41 82 / 0.16);
-
-  --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.8), 0 0 0 1px var(--edge), 0 14px 34px -14px rgb(30 41 82 / 0.22);
-  --shadow-raise: 0 0 0 1px var(--edge), 0 10px 24px -10px rgb(30 41 82 / 0.25);
-  --shadow-control: 0 0 0 1px var(--border-strong), 0 2px 6px -2px rgb(30 41 82 / 0.14);
-  --shadow-primary: 0 8px 22px -8px var(--glow), inset 0 1px 0 rgb(255 255 255 / 0.2);
-  --shadow-pop: 0 0 0 1px var(--edge), 0 26px 64px -18px rgb(30 41 82 / 0.38);
-  --shadow-inset: inset 0 0 0 1px var(--border), inset 0 2px 6px rgb(30 41 82 / 0.06);
-  --shadow-inset-sm: inset 0 0 0 1px var(--border-strong), inset 0 1px 3px rgb(30 41 82 / 0.06);
-
-  --font-display: 'Space Grotesk Variable', 'Inter Variable', system-ui, sans-serif;
-
-  /* Crisper corners than the soft style's pillows. */
-  --radius-3xl: 1.125rem;
-  --radius-2xl: 0.875rem;
-}
-
-[data-style='futuristic'][data-theme='dark'] {
-  --plane: #05070f;
-  --plane-image:
-    linear-gradient(var(--plane-grid) 1px, transparent 1px),
-    linear-gradient(90deg, var(--plane-grid) 1px, transparent 1px),
-    radial-gradient(56rem 38rem at 14% 2%, rgb(34 211 238 / 0.26), transparent 62%),
-    radial-gradient(52rem 38rem at 90% 6%, rgb(139 92 246 / 0.34), transparent 62%),
-    radial-gradient(48rem 34rem at 55% 108%, rgb(59 130 246 / 0.24), transparent 62%);
-  --plane-size: 36px 36px, 36px 36px, auto, auto, auto;
-  --plane-grid: rgb(148 163 255 / 0.06);
-
-  --surface-1: rgb(15 20 38 / 0.62);
-  --surface-2: rgb(24 31 58 / 0.7);
-  --surface-3: rgb(34 43 78 / 0.8);
-  --surface-pop: rgb(13 17 34);
-
-  --text-primary: #eef2ff;
-  --text-secondary: #b6bfda;
-  --text-muted: #8791ae;
-
-  --border: rgb(148 163 255 / 0.12);
-  --border-strong: rgb(148 163 255 / 0.26);
-  --edge: rgb(148 163 255 / 0.17);
-  --grid: rgb(148 163 255 / 0.1);
-  --baseline: rgb(148 163 255 / 0.26);
-
-  --brand: #8d9dff;
-  --brand-strong: #a8b4ff;
-  --brand-soft: rgb(124 140 255 / 0.15);
-  --glow: rgb(124 92 255 / 0.6);
-
-  --neu-dark: rgb(0 0 0 / 0.6);
-
-  --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 0 0 1px var(--edge), 0 18px 44px -18px rgb(0 0 0 / 0.75);
-  --shadow-raise: 0 0 0 1px var(--edge), 0 12px 30px -12px rgb(0 0 0 / 0.7);
-  --shadow-control: 0 0 0 1px var(--border-strong), 0 4px 14px -6px rgb(0 0 0 / 0.6);
-  --shadow-primary: 0 0 26px -4px var(--glow), inset 0 1px 0 rgb(255 255 255 / 0.2);
-  --shadow-pop: 0 0 0 1px var(--edge), 0 30px 80px -20px rgb(0 0 0 / 0.85), 0 0 60px -24px var(--glow);
-  --shadow-inset: inset 0 0 0 1px var(--border), inset 0 2px 10px rgb(0 0 0 / 0.35);
-  --shadow-inset-sm: inset 0 0 0 1px var(--border-strong), inset 0 1px 6px rgb(0 0 0 / 0.3);
+  --shadow-card: 0 0 0 1px var(--edge), 0 14px 30px -18px rgb(0 0 0 / 0.7);
+  --shadow-raise: 0 0 0 1px var(--edge), 0 16px 34px -16px rgb(0 0 0 / 0.75);
+  --shadow-control: inset 0 -2px 0 rgb(0 0 0 / 0.25), 0 0 0 1px var(--border-strong);
+  --shadow-primary:
+    inset 0 -2px 0 rgb(0 0 0 / 0.15), inset 0 1px 0 rgb(255 255 255 / 0.35),
+    0 0 0 1px var(--primary-edge), 0 0 22px -8px rgb(248 190 50 / 0.55);
+  --shadow-pop: 0 0 0 1px var(--edge), 0 28px 70px -20px rgb(0 0 0 / 0.85);
+  --shadow-inset: inset 0 0 0 1px var(--border-strong), inset 0 2px 6px rgb(0 0 0 / 0.25);
+  --shadow-inset-sm: inset 0 0 0 1px var(--border), inset 0 1px 3px rgb(0 0 0 / 0.2);
 }
 
 @theme inline {
@@ -233,6 +182,10 @@
   --color-brand-ink: var(--brand-ink);
   --color-brand-soft: var(--brand-soft);
 
+  --color-sign: var(--sign);
+  --color-sign-ink: var(--sign-ink);
+  --color-sign-soft: var(--sign-soft);
+
   --color-good: var(--status-good);
   --color-warning: var(--status-warning);
   --color-serious: var(--status-serious);
@@ -250,13 +203,13 @@ body,
   height: 100%;
 }
 
-/* Inter is bundled with the app rather than fetched, so it works offline.
-   cv11 is the single-storey a, which reads cleaner at small sizes. */
+/* Inter and Bricolage Grotesque are bundled with the app rather than
+   fetched, so they work offline. cv11 is Inter's single-storey a, which reads
+   cleaner at small sizes. */
 body {
   margin: 0;
   background-color: var(--plane);
   background-image: var(--plane-image);
-  background-size: var(--plane-size);
   background-attachment: fixed;
   color: var(--text-primary);
   font-family: var(--font-sans);
@@ -271,25 +224,77 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-*:focus-visible {
+/* Text fields draw their own ring when focused, so they are left out here
+   rather than wearing two. */
+*:focus-visible:not(input, textarea, select) {
   outline: 2px solid var(--brand);
   outline-offset: 2px;
   border-radius: 8px;
 }
 
-/* Headings run slightly tight, as Inter is drawn for. The display face is
-   Inter in the soft style and Space Grotesk in the futuristic one. */
+/* Headings and headline figures wear the signwriter's face. */
 h1,
 h2,
 h3,
 .font-display {
   font-family: var(--font-display);
-  letter-spacing: -0.015em;
+  letter-spacing: -0.01em;
 }
 
+/* Selected text is marked like a highlighter on the listahan. */
 ::selection {
-  background: var(--brand);
-  color: #fff;
+  background: var(--sign);
+  color: #2b1c10;
+}
+
+/* The awning over the shop front: painted stripes with a scalloped hem.
+   The mask cuts the hem; the stripes and the scallops share one width so
+   every scallop hangs from a single stripe. */
+.awning {
+  --scallop: 9px;
+  height: calc(12px + var(--scallop));
+  background:
+    linear-gradient(rgb(255 255 255 / 0.12), rgb(0 0 0 / 0.08)),
+    repeating-linear-gradient(
+      90deg,
+      var(--awning-a) 0 calc(var(--scallop) * 2),
+      var(--awning-b) 0 calc(var(--scallop) * 4)
+    );
+  -webkit-mask:
+    linear-gradient(#000 0 0) 0 0 / 100% calc(100% - var(--scallop)) no-repeat,
+    radial-gradient(circle var(--scallop) at 50% 0, #000 calc(100% - 0.5px), #0000) 0 100% /
+      calc(var(--scallop) * 2) var(--scallop) repeat-x;
+  mask:
+    linear-gradient(#000 0 0) 0 0 / 100% calc(100% - var(--scallop)) no-repeat,
+    radial-gradient(circle var(--scallop) at 50% 0, #000 calc(100% - 0.5px), #0000) 0 100% /
+      calc(var(--scallop) * 2) var(--scallop) repeat-x;
+}
+
+/* The painted signboard: yellow plywood in a wooden frame. At night it is
+   lit, so it glows a little. */
+.signboard {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--sign) 78%, #fff), var(--sign));
+  color: var(--sign-ink);
+  border: 2px solid var(--sign-frame);
+  box-shadow:
+    inset 0 0 0 2px rgb(255 255 255 / 0.35),
+    0 3px 0 var(--sign-frame);
+}
+[data-theme='dark'] .signboard {
+  box-shadow:
+    inset 0 0 0 2px rgb(255 255 255 / 0.2),
+    0 3px 0 var(--sign-frame),
+    0 0 28px -6px rgb(248 190 50 / 0.45);
+}
+
+/* Signwriter's lettering: heavy, condensed capitals. */
+.sign-lettering {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-stretch: 78%;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+  line-height: 1.02;
 }
 
 /* Scrollbars ------------------------------------------------------------- */
@@ -311,9 +316,17 @@ h3,
   background: transparent;
 }
 
+/* Rows of chips and tabs scroll sideways on a phone without a bar showing. */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Recharts tooltips are portaled inline; keep them on the app surface. */
 .recharts-default-tooltip {
-  background: var(--surface-1) !important;
+  background: var(--surface-pop) !important;
   border: 1px solid var(--border) !important;
   border-radius: 12px !important;
   box-shadow: var(--shadow-pop);

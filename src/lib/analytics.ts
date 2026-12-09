@@ -573,6 +573,62 @@ export function parkingSummary(accounts: Account[]): ParkingSummary {
   }
 }
 
+/** Where one month's parking fee stands. */
+export type MonthStanding = 'paid' | 'part' | 'unpaid' | 'upcoming'
+
+export interface ParkingMonth {
+  /** The first of the month. */
+  month: Date
+  standing: MonthStanding
+}
+
+/**
+ * The last few months of someone's parking, oldest first, each paid, part
+ * paid, unpaid, or not yet due. Payments are applied oldest charge first, the
+ * same way the balance is worked out, so the strip always agrees with what
+ * they owe. Months before they started or after they stopped are left out.
+ */
+export function parkingMonths(
+  customer: Customer,
+  sales: Sale[],
+  payments: Payment[],
+  opts: BillingOptions = {},
+  count = 6,
+): ParkingMonth[] {
+  if (!customer.parkingRate || customer.parkingRate <= 0 || !customer.parkingSince) return []
+  const asOf = opts.asOf ?? new Date()
+
+  const charges = chargesFor(customer, sales, opts)
+  const paid = payments
+    .filter((p) => p.customerId === customer.id)
+    .reduce((sum, p) => sum + p.amount, 0)
+  const covered = allocate(charges, paid)
+
+  const billed = new Map<number, MonthStanding>()
+  charges.forEach((charge, i) => {
+    if (charge.kind !== 'parking') return
+    const short = charge.amount - covered[i]
+    billed.set(
+      monthIndex(new Date(charge.at)),
+      short <= 0.0001 ? 'paid' : covered[i] > 0.0001 ? 'part' : 'unpaid',
+    )
+  })
+
+  const first = monthIndex(new Date(customer.parkingSince))
+  const last = customer.parkingUntil ? monthIndex(new Date(customer.parkingUntil)) : Infinity
+  const current = monthIndex(asOf)
+
+  const out: ParkingMonth[] = []
+  for (let m = current - count + 1; m <= current; m++) {
+    if (m < first || m > last) continue
+    out.push({
+      month: new Date(Math.floor(m / 12), m % 12, 1),
+      standing: billed.get(m) ?? 'upcoming',
+    })
+  }
+  return out
+}
+
 export function paymentsBetween(payments: Payment[], from: Date, to: Date): Payment[] {
   const start = from.getTime()
   const end = to.getTime()

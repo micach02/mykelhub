@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Banknote, Download, Pencil, Phone, Plus, Printer, Trash2 } from 'lucide-react'
 import { ConfirmDialog, Modal } from '../ui/Modal'
 import { Button } from '../ui/Button'
+import { Menu } from '../ui/Menu'
 import { Badge } from '../ui/Badge'
 import { Table, TableWrap, Td, Th, Tr } from '../ui/Table'
 import { Pagination, usePagination } from '../ui/Pagination'
@@ -29,12 +30,17 @@ export function LedgerModal({
   onClose,
   onAddCharge,
   onRecordPayment,
+  onEdit,
+  onDelete,
 }: {
   customer: Customer | null
   account: Account | null
   onClose: () => void
   onAddCharge: (customer: Customer) => void
   onRecordPayment: (account: Account) => void
+  /** Edit and delete live here too, since a phone has no row to put them on. */
+  onEdit?: (customer: Customer) => void
+  onDelete?: (customer: Customer) => void
 }) {
   const fmt = useFormat()
   const sales = useStore((s) => s.sales)
@@ -95,10 +101,30 @@ export function LedgerModal({
         description={customer.phone ? `Credit ledger, ${customer.phone}` : 'Credit ledger'}
         footer={
           <>
-            <Button onClick={download} disabled={saving}>
-              <Download size={15} aria-hidden />
-              {saving ? 'Preparing…' : 'Download PDF'}
-            </Button>
+            <Menu
+              variant="button"
+              label={`More for ${customer.name}`}
+              buttonText={saving ? 'Preparing…' : 'More'}
+              items={[
+                {
+                  label: 'Download statement (PDF)',
+                  icon: <Download size={15} />,
+                  onSelect: () => void download(),
+                  disabled: saving,
+                },
+                onEdit && {
+                  label: 'Edit customer',
+                  icon: <Pencil size={15} />,
+                  onSelect: () => onEdit(customer),
+                },
+                onDelete && {
+                  label: 'Delete customer',
+                  icon: <Trash2 size={15} />,
+                  danger: true,
+                  onSelect: () => onDelete(customer),
+                },
+              ]}
+            />
             <Button onClick={() => onAddCharge(customer)}>
               <Plus size={15} aria-hidden />
               Add credit sale
@@ -114,7 +140,7 @@ export function LedgerModal({
           </>
         }
       >
-        <div className="rounded-2xl bg-surface shadow-(--shadow-inset-sm) px-4 py-4">
+        <div className="rounded-2xl bg-surface-2 shadow-(--shadow-inset-sm) px-4 py-4">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <p className="text-[12px] text-ink-2">Outstanding balance</p>
@@ -187,7 +213,7 @@ export function LedgerModal({
 
         <h3 className="mt-5 mb-2 text-[13px] font-semibold text-ink">Entries</h3>
         {entries.length === 0 ? (
-          <p className="rounded-2xl bg-surface shadow-(--shadow-inset-sm) px-4 py-8 text-center text-[13px] text-ink-2">
+          <p className="rounded-2xl bg-surface-2 shadow-(--shadow-inset-sm) px-4 py-8 text-center text-[13px] text-ink-2">
             {customer.name} has never bought on credit or been charged for parking.
           </p>
         ) : (

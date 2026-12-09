@@ -4,6 +4,7 @@ import {
   Archive,
   ArchiveRestore,
   Boxes,
+  ChevronRight,
   ClipboardList,
   Download,
   Pencil,
@@ -13,13 +14,16 @@ import {
   Trash2,
 } from 'lucide-react'
 import { PageHeader } from '../components/ui/PageHeader'
+import { localName } from '../components/layout/nav'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { SearchInput } from '../components/ui/SearchInput'
-import { Select } from '../components/ui/Field'
 import { SegmentedControl } from '../components/ui/SegmentedControl'
 import { Table, TableWrap, Td, Th, Tr } from '../components/ui/Table'
 import { Badge, StockBadge } from '../components/ui/Badge'
+import { Chips } from '../components/ui/Chips'
+import { Menu } from '../components/ui/Menu'
+import { StockMeter } from '../components/inventory/StockMeter'
 import { Pagination, usePagination } from '../components/ui/Pagination'
 import { EmptyState } from '../components/ui/EmptyState'
 import { ConfirmDialog } from '../components/ui/Modal'
@@ -128,6 +132,24 @@ export function Inventory() {
   )
   const activeCount = products.length - archivedCount
 
+  const stockCounts = useMemo(() => {
+    const active = products.filter((p) => p.status !== 'archived')
+    return {
+      all: active.length,
+      low: active.filter((p) => stockLevel(p) !== 'ok').length,
+      out: active.filter((p) => stockLevel(p) === 'out').length,
+    }
+  }, [products])
+
+  const categoryCounts = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const p of products) {
+      if ((p.status === 'archived') !== (view === 'archived')) continue
+      counts.set(p.category, (counts.get(p.category) ?? 0) + 1)
+    }
+    return counts
+  }, [products, view])
+
   const value = useMemo(() => inventoryValue(products), [products])
   const restockList = useMemo(() => lowStock(products), [products])
   const restockCost = useMemo(
@@ -231,18 +253,30 @@ export function Inventory() {
   return (
     <>
       <PageHeader
+        eyebrow={localName('/inventory')}
         title="Inventory"
         subtitle="What you stock, how much is left, and what needs buying."
         actions={
           <>
-            <Button onClick={exportCsv} disabled={rows.length === 0}>
-              <Download size={15} aria-hidden />
-              Export
-            </Button>
-            <Button onClick={downloadPriceList} disabled={savingList}>
-              <Receipt size={15} aria-hidden />
-              {savingList ? 'Preparing…' : 'Price list'}
-            </Button>
+            <Menu
+              variant="button"
+              label="More inventory actions"
+              buttonText={savingList ? 'Preparing…' : 'More'}
+              items={[
+                {
+                  label: 'Price list for customers (PDF)',
+                  icon: <Receipt size={15} />,
+                  onSelect: () => void downloadPriceList(),
+                  disabled: savingList,
+                },
+                {
+                  label: 'Export the list (CSV)',
+                  icon: <Download size={15} />,
+                  onSelect: exportCsv,
+                  disabled: rows.length === 0,
+                },
+              ]}
+            />
             <Button onClick={downloadRestockList} disabled={savingRestock}>
               <ClipboardList size={15} aria-hidden />
               {savingRestock ? 'Preparing…' : 'Restock list'}
@@ -280,6 +314,7 @@ export function Inventory() {
         <StatTile
           label="Needs restocking"
           value={fmt.number(restockList.length)}
+          to={restockList.length > 0 ? '/inventory?filter=low' : undefined}
           deltaLabel={
             restockList.length === 0
               ? 'everything is stocked'
@@ -289,51 +324,51 @@ export function Inventory() {
       </div>
 
       <Card>
-        <div className="flex flex-col gap-3 border-b border-line p-4 lg:flex-row lg:items-center">
-          <SegmentedControl
-            ariaLabel="Which products"
-            value={view}
-            onChange={setView}
-            segments={[
-              { value: 'active', label: `Active (${activeCount})` },
-              { value: 'archived', label: `Archived (${archivedCount})` },
-            ]}
-          />
-          <SearchInput
-            value={query}
-            onChange={setQuery}
-            placeholder={view === 'archived' ? 'Search archived products' : 'Search a product'}
-            className="lg:max-w-xs lg:flex-1"
-          />
-          <div className="flex flex-wrap items-center gap-2">
-            <Select
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              aria-label="Category"
-              className="w-auto min-w-36"
-            >
-              <option value="all">All categories</option>
-              {categories.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </Select>
+        <div className="flex flex-col gap-3 border-b border-line p-4">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+            <SegmentedControl
+              ariaLabel="Which products"
+              value={view}
+              onChange={setView}
+              segments={[
+                { value: 'active', label: 'Active', count: activeCount },
+                { value: 'archived', label: 'Archived', count: archivedCount },
+              ]}
+            />
+            <SearchInput
+              value={query}
+              onChange={setQuery}
+              placeholder={view === 'archived' ? 'Search archived products' : 'Search a product'}
+              className="lg:max-w-xs lg:flex-1"
+            />
             {view === 'active' ? (
               <SegmentedControl
                 ariaLabel="Stock level"
                 size="sm"
                 value={stockFilter}
                 onChange={setStockFilter}
+                className="lg:ml-auto"
                 segments={[
-                  { value: 'all', label: 'All' },
-                  { value: 'low', label: 'Running low' },
-                  { value: 'out', label: 'Out' },
+                  { value: 'all', label: 'All', count: stockCounts.all },
+                  { value: 'low', label: 'Running low', count: stockCounts.low },
+                  { value: 'out', label: 'Out', count: stockCounts.out },
                 ]}
               />
             ) : null}
           </div>
-          <p className="text-[12.5px] text-muted lg:ml-auto">{plural(rows.length, 'product')}</p>
+          {categories.length > 1 ? (
+            <Chips
+              ariaLabel="Category"
+              value={category}
+              onChange={setCategory}
+              chips={[
+                { value: 'all', label: 'All categories' },
+                ...categories
+                  .filter((c) => categoryCounts.has(c))
+                  .map((c) => ({ value: c, label: c, count: categoryCounts.get(c) })),
+              ]}
+            />
+          ) : null}
         </div>
 
         {rows.length === 0 ? (
@@ -387,120 +422,164 @@ export function Inventory() {
             />
           )
         ) : (
-          <TableWrap>
-            <Table className="min-w-[880px]">
-              <thead>
-                <tr>
-                  <Th {...sortProps('name')}>Product</Th>
-                  <Th {...sortProps('category')}>Category</Th>
-                  <Th align="right" {...sortProps('stock')}>
-                    In stock
-                  </Th>
-                  <Th align="right">Cost</Th>
-                  <Th align="right" {...sortProps('price')}>
-                    Price
-                  </Th>
-                  <Th align="right">Profit</Th>
-                  <Th align="right" {...sortProps('value')}>
-                    Stock value
-                  </Th>
-                  <Th>Status</Th>
-                  <Th align="right">Actions</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {pager.visible.map((p) => (
-                  <Tr key={p.id} onClick={() => setDetail(p)}>
-                    <Td className="min-w-40 font-medium">{p.name}</Td>
-                    <Td className="text-ink-2">{p.category}</Td>
-                    <Td align="right" numeric className="whitespace-nowrap">
-                      <span className="font-medium">{p.stock}</span>
-                      <span className="text-muted"> {p.unit}</span>
-                    </Td>
-                    <Td align="right" numeric className="text-ink-2">
-                      {fmt.money(p.cost)}
-                    </Td>
-                    <Td align="right" numeric>
-                      {fmt.money(p.price)}
-                    </Td>
-                    <Td align="right" numeric className="text-ink-2">
-                      {fmt.money(p.price - p.cost)}
-                      <span className="ml-1 text-[11px] text-muted">
-                        {marginPct(p.price, p.cost).toFixed(0)}%
+          <>
+            {/* On a phone: the name, how many are left, and the price. Tap for
+                the product's page, where stock is adjusted and it is edited. */}
+            <ul className="divide-y divide-line md:hidden">
+              {pager.visible.map((p) => {
+                const level = stockLevel(p)
+                return (
+                  <li key={p.id}>
+                    <button
+                      type="button"
+                      onClick={() => setDetail(p)}
+                      className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-2"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="line-clamp-2 text-[14px] leading-snug font-semibold text-ink">{p.name}</span>
+                        <span className="block truncate text-[11.5px] text-muted">
+                          {p.category} · {fmt.money(p.price)} each
+                        </span>
                       </span>
-                    </Td>
-                    <Td align="right" numeric className="font-medium">
-                      {fmt.money(p.stock * p.cost)}
-                    </Td>
-                    <Td>
-                      {p.status === 'archived' ? (
-                        <Badge tone="neutral" icon={<Archive size={12} aria-hidden />}>
-                          Archived
-                        </Badge>
-                      ) : (
-                        <StockBadge level={stockLevel(p)} />
-                      )}
-                    </Td>
-                    <Td align="right">
-                      <span
-                        className="flex items-center justify-end gap-0.5"
-                        onClick={(e) => e.stopPropagation()}
-                      >
+                      <span className="w-24 shrink-0 text-right">
+                        <span className="tnum block text-[13.5px] font-bold text-ink">
+                          {p.stock} <span className="text-[11.5px] font-medium text-muted">{p.unit}</span>
+                        </span>
                         {p.status === 'archived' ? (
-                          <Button size="sm" className="mr-1" onClick={() => setStatus(p, 'active')}>
-                            <ArchiveRestore size={14} aria-hidden />
-                            Restore
-                          </Button>
+                          <span className="block text-[11px] text-muted">Archived</span>
                         ) : (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label={`Adjust stock for ${p.name}`}
-                            title="Adjust stock"
-                            onClick={() => setAdjusting(p)}
-                          >
-                            <SlidersHorizontal size={15} />
-                          </Button>
+                          <>
+                            <StockMeter product={p} className="mt-1" />
+                            <span
+                              className="mt-0.5 block text-[10.5px] font-semibold"
+                              style={{
+                                color:
+                                  level === 'out'
+                                    ? 'var(--status-critical)'
+                                    : level === 'low'
+                                      ? 'var(--text-primary)'
+                                      : 'var(--text-muted)',
+                              }}
+                            >
+                              {level === 'out' ? 'Out of stock' : level === 'low' ? 'Running low' : 'In stock'}
+                            </span>
+                          </>
                         )}
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label={`Edit ${p.name}`}
-                          title="Edit"
-                          onClick={() => {
-                            setEditing(p)
-                            setFormOpen(true)
-                          }}
-                        >
-                          <Pencil size={15} />
-                        </Button>
-                        {p.status === 'active' ? (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label={`Archive ${p.name}`}
-                            title="Archive"
-                            onClick={() => setStatus(p, 'archived')}
-                          >
-                            <Archive size={15} />
-                          </Button>
-                        ) : null}
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label={`Delete ${p.name}`}
-                          title="Delete"
-                          onClick={() => setPendingDelete(p)}
-                        >
-                          <Trash2 size={15} />
-                        </Button>
                       </span>
-                    </Td>
-                  </Tr>
-                ))}
-              </tbody>
-            </Table>
-          </TableWrap>
+                      <ChevronRight size={16} className="shrink-0 text-muted" aria-hidden />
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+
+            <TableWrap className="max-md:hidden">
+              <Table className="min-w-[860px]">
+                <thead>
+                  <tr>
+                    <Th {...sortProps('name')}>Product</Th>
+                    <Th {...sortProps('stock')}>In stock</Th>
+                    <Th align="right">Cost</Th>
+                    <Th align="right" {...sortProps('price')}>
+                      Price
+                    </Th>
+                    <Th align="right">Profit each</Th>
+                    <Th align="right" {...sortProps('value')}>
+                      Stock value
+                    </Th>
+                    <Th align="right">Actions</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pager.visible.map((p) => (
+                    <Tr key={p.id} onClick={() => setDetail(p)}>
+                      <Td className="min-w-48">
+                        <span className="block font-semibold">{p.name}</span>
+                        <span className="block text-[12px] text-muted">{p.category}</span>
+                      </Td>
+                      <Td className="w-44">
+                        <span className="flex items-baseline justify-between gap-2">
+                          <span className="tnum whitespace-nowrap">
+                            <span className="font-semibold">{p.stock}</span>
+                            <span className="text-muted"> {p.unit}</span>
+                          </span>
+                          {p.status === 'archived' ? (
+                            <Badge tone="neutral" icon={<Archive size={12} aria-hidden />}>
+                              Archived
+                            </Badge>
+                          ) : (
+                            <StockBadge level={stockLevel(p)} />
+                          )}
+                        </span>
+                        {p.status === 'archived' ? null : <StockMeter product={p} className="mt-1.5" />}
+                      </Td>
+                      <Td align="right" numeric className="text-ink-2">
+                        {fmt.money(p.cost)}
+                      </Td>
+                      <Td align="right" numeric className="font-semibold">
+                        {fmt.money(p.price)}
+                      </Td>
+                      <Td align="right" numeric className="text-ink-2">
+                        {fmt.money(p.price - p.cost)}
+                        <span className="ml-1 text-[11px] text-muted">
+                          {marginPct(p.price, p.cost).toFixed(0)}%
+                        </span>
+                      </Td>
+                      <Td align="right" numeric className="font-medium">
+                        {fmt.money(p.stock * p.cost)}
+                      </Td>
+                      <Td align="right">
+                        <span
+                          className="flex items-center justify-end gap-1"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {p.status === 'archived' ? (
+                            <Button size="sm" onClick={() => setStatus(p, 'active')}>
+                              <ArchiveRestore size={14} aria-hidden />
+                              Restore
+                            </Button>
+                          ) : (
+                            <Button
+                              size="sm"
+                              aria-label={`Adjust stock for ${p.name}`}
+                              onClick={() => setAdjusting(p)}
+                            >
+                              <SlidersHorizontal size={14} aria-hidden />
+                              Stock
+                            </Button>
+                          )}
+                          <Menu
+                            label={`More for ${p.name}`}
+                            items={[
+                              {
+                                label: 'Edit product',
+                                icon: <Pencil size={15} />,
+                                onSelect: () => {
+                                  setEditing(p)
+                                  setFormOpen(true)
+                                },
+                              },
+                              p.status === 'active' && {
+                                label: 'Archive',
+                                icon: <Archive size={15} />,
+                                onSelect: () => setStatus(p, 'archived'),
+                              },
+                              {
+                                label: 'Delete product',
+                                icon: <Trash2 size={15} />,
+                                danger: true,
+                                onSelect: () => setPendingDelete(p),
+                              },
+                            ]}
+                          />
+                        </span>
+                      </Td>
+                    </Tr>
+                  ))}
+                </tbody>
+              </Table>
+            </TableWrap>
+          </>
         )}
         <Pagination {...pager} onPage={pager.setPage} noun="product" />
       </Card>
@@ -532,6 +611,14 @@ export function Inventory() {
           onAdjust={(p) => {
             setDetail(null)
             setAdjusting(p)
+          }}
+          onSetStatus={(p, next) => {
+            setDetail(null)
+            setStatus(p, next)
+          }}
+          onDelete={(p) => {
+            setDetail(null)
+            setPendingDelete(p)
           }}
         />
       ) : null}

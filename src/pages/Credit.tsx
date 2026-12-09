@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Banknote, Download, FileText, NotebookPen, Pencil, Plus, Trash2, UserPlus } from 'lucide-react'
+import { Banknote, ChevronRight, Download, FileText, NotebookPen, Pencil, Plus, Trash2, UserPlus } from 'lucide-react'
 import { PageHeader } from '../components/ui/PageHeader'
+import { localName } from '../components/layout/nav'
 import { Card, CardBody, CardHeader } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { SearchInput } from '../components/ui/SearchInput'
@@ -9,6 +10,8 @@ import { Select } from '../components/ui/Field'
 import { SegmentedControl } from '../components/ui/SegmentedControl'
 import { Table, TableWrap, Td, Th, Tr } from '../components/ui/Table'
 import { Badge } from '../components/ui/Badge'
+import { Avatar } from '../components/ui/Avatar'
+import { Menu } from '../components/ui/Menu'
 import { EmptyState } from '../components/ui/EmptyState'
 import { Pagination, usePagination } from '../components/ui/Pagination'
 import { StatTile } from '../components/ui/StatTile'
@@ -69,11 +72,19 @@ export function Credit() {
   )
   const allAccounts = useMemo(() => [...accounts.values()], [accounts])
 
+  // Deep links: a customer from search or the dashboard, or a filter from the
+  // dashboard's to-do list.
   useEffect(() => {
     const focus = params.get('customer')
-    if (!focus) return
-    const match = customers.find((c) => c.id === focus)
-    if (match) setLedgerFor(match)
+    const wanted = params.get('filter')
+    if (!focus && !wanted) return
+    if (focus) {
+      const match = customers.find((c) => c.id === focus)
+      if (match) setLedgerFor(match)
+    }
+    if (wanted === 'overdue' || wanted === 'owing' || wanted === 'settled' || wanted === 'all') {
+      setFilter(wanted)
+    }
     setParams({}, { replace: true })
   }, [params, customers, setParams])
 
@@ -94,6 +105,16 @@ export function Credit() {
   }, [allAccounts, payments])
 
   const aging = useMemo(() => agingBreakdown(allAccounts), [allAccounts])
+
+  const filterCounts = useMemo(() => {
+    const owing = allAccounts.filter((a) => a.balance > 0)
+    return {
+      owing: owing.length,
+      overdue: owing.filter((a) => ageBucket(a.daysOutstanding) === 'overdue').length,
+      settled: allAccounts.length - owing.length,
+      all: allAccounts.length,
+    }
+  }, [allAccounts])
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -176,6 +197,7 @@ export function Credit() {
     return (
       <>
         <PageHeader
+          eyebrow={localName('/credit')}
           title="Credit"
           subtitle="Who owes you, how much, and for how long."
           actions={
@@ -226,18 +248,30 @@ export function Credit() {
   return (
     <>
       <PageHeader
+        eyebrow={localName('/credit')}
         title="Credit"
         subtitle="Who owes you, how much, and for how long."
         actions={
           <>
-            <Button onClick={exportCsv} disabled={rows.length === 0}>
-              <Download size={15} aria-hidden />
-              Export
-            </Button>
-            <Button onClick={downloadEveryStatement} disabled={savingAll}>
-              <FileText size={15} aria-hidden />
-              {savingAll ? 'Preparing…' : 'All statements'}
-            </Button>
+            <Menu
+              variant="button"
+              label="More credit actions"
+              buttonText={savingAll ? 'Preparing…' : 'More'}
+              items={[
+                {
+                  label: 'Statements for everyone (PDF)',
+                  icon: <FileText size={15} />,
+                  onSelect: () => void downloadEveryStatement(),
+                  disabled: savingAll,
+                },
+                {
+                  label: 'Export the list (CSV)',
+                  icon: <Download size={15} />,
+                  onSelect: exportCsv,
+                  disabled: rows.length === 0,
+                },
+              ]}
+            />
             <Button
               onClick={() => {
                 setEditing(null)
@@ -286,6 +320,246 @@ export function Credit() {
         />
       </div>
 
+      <Card className="mt-4">
+        <CardHeader
+          title="Listahan"
+          subtitle="Tap a name to open their page: every charge, every payment, and the balance."
+        />
+        <div className="flex flex-col gap-3 border-b border-line p-4 lg:flex-row lg:items-center">
+          <SearchInput
+            value={query}
+            onChange={setQuery}
+            placeholder="Search name or number"
+            className="lg:max-w-xs lg:flex-1"
+          />
+          <SegmentedControl
+            ariaLabel="Filter accounts"
+            value={filter}
+            onChange={setFilter}
+            size="sm"
+            segments={[
+              { value: 'owing', label: 'Owing', count: filterCounts.owing },
+              { value: 'overdue', label: 'Overdue', count: filterCounts.overdue },
+              { value: 'settled', label: 'Settled', count: filterCounts.settled },
+              { value: 'all', label: 'All', count: filterCounts.all },
+            ]}
+          />
+          <Select
+            value={sort}
+            onChange={(e) => setSort(e.target.value as SortKey)}
+            aria-label="Sort by"
+            className="w-auto min-w-36 lg:ml-auto"
+          >
+            <option value="balance">Largest first</option>
+            <option value="age">Oldest first</option>
+            <option value="name">Name (A&ndash;Z)</option>
+          </Select>
+        </div>
+
+        {rows.length === 0 ? (
+          <EmptyState
+            title="No matches"
+            message="Try a different filter, or clear the search."
+            icon={<NotebookPen size={20} aria-hidden />}
+            action={
+              <Button
+                size="sm"
+                onClick={() => {
+                  setQuery('')
+                  setFilter('all')
+                }}
+              >
+                Show all
+              </Button>
+            }
+          />
+        ) : (
+          <>
+            {/* On a phone: a name, how long, and how much, one tap from their page. */}
+            <ul className="divide-y divide-line md:hidden">
+              {pager.visible.map((c) => {
+                const account = accounts.get(c.id)!
+                const bucket = ageBucket(account.daysOutstanding)
+                return (
+                  <li key={c.id}>
+                    <button
+                      type="button"
+                      onClick={() => setLedgerFor(c)}
+                      className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-2"
+                    >
+                      <Avatar name={c.name} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[14px] font-semibold text-ink">{c.name}</span>
+                        <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11.5px] text-muted">
+                          {account.balance > 0 ? (
+                            <Badge tone={bucket === 'overdue' ? 'critical' : bucket === 'fortnight' ? 'warning' : 'neutral'}>
+                              {AGE_LABELS[bucket]}
+                            </Badge>
+                          ) : (
+                            <Badge tone="good">Settled</Badge>
+                          )}
+                          {account.parkingOwed > 0 ? <span>incl. parking</span> : null}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-right">
+                        <span className="tnum block text-[15px] font-bold text-ink">
+                          {account.balance > 0 ? fmt.money(account.balance) : '–'}
+                        </span>
+                        <span className="block text-[11px] text-muted">
+                          {account.lastActivityAt ? fmt.date(account.lastActivityAt) : 'No activity'}
+                        </span>
+                      </span>
+                      <ChevronRight size={16} className="shrink-0 text-muted" aria-hidden />
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+
+            <TableWrap className="max-md:hidden">
+              <Table className="min-w-[860px]">
+                <thead>
+                  <tr>
+                    <Th>Customer</Th>
+                    <Th align="right">Balance</Th>
+                    <Th>Age</Th>
+                    <Th>Paid so far</Th>
+                    <Th>Last activity</Th>
+                    <Th align="right">Actions</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pager.visible.map((c) => {
+                    const account = accounts.get(c.id)!
+                    const bucket = ageBucket(account.daysOutstanding)
+                    const paidShare =
+                      account.totalCharged > 0
+                        ? Math.min(account.totalPaid / account.totalCharged, 1)
+                        : 1
+                    return (
+                      <Tr key={c.id} onClick={() => setLedgerFor(c)}>
+                        <Td>
+                          <span className="flex items-center gap-3">
+                            <Avatar name={c.name} size="sm" />
+                            <span className="min-w-0">
+                              <span className="block font-semibold">{c.name}</span>
+                              <span className="block text-[12px] whitespace-nowrap text-muted">
+                                {c.phone || 'No number'}
+                              </span>
+                            </span>
+                          </span>
+                        </Td>
+                        <Td align="right" numeric>
+                          {account.balance > 0 ? (
+                            <>
+                              <span className="text-[14.5px] font-bold">
+                                {fmt.money(account.balance)}
+                              </span>
+                              {account.parkingOwed > 0 && account.goodsOwed > 0 ? (
+                                <span className="block text-[11px] whitespace-nowrap text-muted">
+                                  {fmt.money(account.goodsOwed)} goods +{' '}
+                                  {fmt.money(account.parkingOwed)} parking
+                                </span>
+                              ) : account.parkingOwed > 0 ? (
+                                <span className="block text-[11px] text-muted">parking</span>
+                              ) : null}
+                            </>
+                          ) : account.credit > 0 ? (
+                            <span className="text-ink-2">{fmt.money(account.credit)} in credit</span>
+                          ) : (
+                            <span className="text-muted">&ndash;</span>
+                          )}
+                        </Td>
+                        <Td>
+                          {account.balance <= 0 ? (
+                            <Badge tone="good">Settled</Badge>
+                          ) : (
+                            <Badge
+                              tone={
+                                bucket === 'overdue'
+                                  ? 'critical'
+                                  : bucket === 'fortnight'
+                                    ? 'warning'
+                                    : 'neutral'
+                              }
+                            >
+                              {AGE_LABELS[bucket]}
+                            </Badge>
+                          )}
+                        </Td>
+                        <Td>
+                          {/* How much of everything charged has come back. */}
+                          <span className="block w-36">
+                            <span className="tnum flex justify-between text-[12px] text-ink-2">
+                              <span>{fmt.money(account.totalPaid)}</span>
+                              <span className="text-muted">of {fmt.money(account.totalCharged)}</span>
+                            </span>
+                            <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-surface-3" aria-hidden>
+                              <span
+                                className="block h-full rounded-full"
+                                style={{ width: `${paidShare * 100}%`, background: 'var(--status-good)' }}
+                              />
+                            </span>
+                          </span>
+                        </Td>
+                        <Td className="text-ink-2">
+                          {account.lastActivityAt ? fmt.date(account.lastActivityAt) : 'Never'}
+                        </Td>
+                        <Td align="right">
+                          <span
+                            className="flex items-center justify-end gap-1"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <Button
+                              size="sm"
+                              disabled={account.balance <= 0}
+                              onClick={() => setPayingFor(account)}
+                            >
+                              <Banknote size={14} aria-hidden />
+                              Payment
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              title="Add credit sale"
+                              aria-label={`Add credit sale for ${c.name}`}
+                              onClick={() => setChargeFor(c)}
+                            >
+                              <Plus size={14} aria-hidden />
+                              Utang
+                            </Button>
+                            <Menu
+                              label={`More for ${c.name}`}
+                              items={[
+                                {
+                                  label: 'Edit customer',
+                                  icon: <Pencil size={15} />,
+                                  onSelect: () => {
+                                    setEditing(c)
+                                    setFormOpen(true)
+                                  },
+                                },
+                                {
+                                  label: 'Delete customer',
+                                  icon: <Trash2 size={15} />,
+                                  danger: true,
+                                  onSelect: () => setPendingDelete(c),
+                                },
+                              ]}
+                            />
+                          </span>
+                        </Td>
+                      </Tr>
+                    )
+                  })}
+                </tbody>
+              </Table>
+            </TableWrap>
+          </>
+        )}
+        <Pagination {...pager} onPage={pager.setPage} noun="customer" />
+      </Card>
+
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card>
           <CardHeader title="How long it has been owed" subtitle="Balances grouped by age" />
@@ -326,186 +600,6 @@ export function Credit() {
         </Card>
       </div>
 
-      <Card className="mt-4">
-        <div className="flex flex-col gap-3 border-b border-line p-4 lg:flex-row lg:items-center">
-          <SearchInput
-            value={query}
-            onChange={setQuery}
-            placeholder="Search name or number"
-            className="lg:max-w-xs lg:flex-1"
-          />
-          <SegmentedControl
-            ariaLabel="Filter accounts"
-            value={filter}
-            onChange={setFilter}
-            size="sm"
-            segments={[
-              { value: 'owing', label: 'Owing' },
-              { value: 'overdue', label: 'Overdue' },
-              { value: 'settled', label: 'Settled' },
-              { value: 'all', label: 'All' },
-            ]}
-          />
-          <Select
-            value={sort}
-            onChange={(e) => setSort(e.target.value as SortKey)}
-            aria-label="Sort by"
-            className="w-auto min-w-36"
-          >
-            <option value="balance">Largest first</option>
-            <option value="age">Oldest first</option>
-            <option value="name">Name (A&ndash;Z)</option>
-          </Select>
-          <p className="text-[12.5px] text-muted lg:ml-auto">{plural(rows.length, 'customer')}</p>
-        </div>
-
-        {rows.length === 0 ? (
-          <EmptyState
-            title="No matches"
-            message="Try a different filter, or clear the search."
-            icon={<NotebookPen size={20} aria-hidden />}
-            action={
-              <Button
-                size="sm"
-                onClick={() => {
-                  setQuery('')
-                  setFilter('all')
-                }}
-              >
-                Show all
-              </Button>
-            }
-          />
-        ) : (
-          <TableWrap>
-            <Table className="min-w-[860px]">
-              <thead>
-                <tr>
-                  <Th>Customer</Th>
-                  <Th align="right">Balance</Th>
-                  <Th>Age</Th>
-                  <Th align="right">Total charged</Th>
-                  <Th align="right">Total paid</Th>
-                  <Th>Last activity</Th>
-                  <Th align="right">Actions</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {pager.visible.map((c) => {
-                  const account = accounts.get(c.id)!
-                  const bucket = ageBucket(account.daysOutstanding)
-                  return (
-                    <Tr key={c.id} onClick={() => setLedgerFor(c)}>
-                      <Td>
-                        <span className="font-medium">{c.name}</span>
-                        <span className="block text-[12px] whitespace-nowrap text-muted">
-                          {c.phone || 'No number'}
-                        </span>
-                      </Td>
-                      <Td align="right" numeric>
-                        {account.balance > 0 ? (
-                          <>
-                            <span className="text-[14px] font-semibold">
-                              {fmt.money(account.balance)}
-                            </span>
-                            {account.parkingOwed > 0 && account.goodsOwed > 0 ? (
-                              <span className="block text-[11px] whitespace-nowrap text-muted">
-                                {fmt.money(account.goodsOwed)} goods +{' '}
-                                {fmt.money(account.parkingOwed)} parking
-                              </span>
-                            ) : account.parkingOwed > 0 ? (
-                              <span className="block text-[11px] text-muted">parking</span>
-                            ) : null}
-                          </>
-                        ) : account.credit > 0 ? (
-                          <span className="text-ink-2">{fmt.money(account.credit)} in credit</span>
-                        ) : (
-                          <span className="text-muted">&ndash;</span>
-                        )}
-                      </Td>
-                      <Td>
-                        {account.balance <= 0 ? (
-                          <Badge tone="good">Settled</Badge>
-                        ) : (
-                          <span className="flex flex-wrap items-center gap-1.5">
-                            <Badge
-                              tone={
-                                bucket === 'overdue'
-                                  ? 'critical'
-                                  : bucket === 'fortnight'
-                                    ? 'warning'
-                                    : 'neutral'
-                              }
-                            >
-                              {AGE_LABELS[bucket]}
-                            </Badge>
-                          </span>
-                        )}
-                      </Td>
-                      <Td align="right" numeric className="text-ink-2">
-                        {fmt.money(account.totalCharged)}
-                      </Td>
-                      <Td align="right" numeric className="text-ink-2">
-                        {fmt.money(account.totalPaid)}
-                      </Td>
-                      <Td className="text-ink-2">
-                        {account.lastActivityAt ? fmt.date(account.lastActivityAt) : 'Never'}
-                      </Td>
-                      <Td align="right">
-                        <span
-                          className="flex items-center justify-end gap-0.5"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <Button
-                            size="sm"
-                            variant="primary"
-                            disabled={account.balance <= 0}
-                            onClick={() => setPayingFor(account)}
-                          >
-                            <Banknote size={14} aria-hidden />
-                            Payment
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            title="Add credit sale"
-                            aria-label={`Add credit sale for ${c.name}`}
-                            onClick={() => setChargeFor(c)}
-                          >
-                            <Plus size={15} />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            title="Edit"
-                            aria-label={`Edit ${c.name}`}
-                            onClick={() => {
-                              setEditing(c)
-                              setFormOpen(true)
-                            }}
-                          >
-                            <Pencil size={15} />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            title="Delete"
-                            aria-label={`Delete ${c.name}`}
-                            onClick={() => setPendingDelete(c)}
-                          >
-                            <Trash2 size={15} />
-                          </Button>
-                        </span>
-                      </Td>
-                    </Tr>
-                  )
-                })}
-              </tbody>
-            </Table>
-          </TableWrap>
-        )}
-        <Pagination {...pager} onPage={pager.setPage} noun="customer" />
-      </Card>
 
       <CustomerFormModal
         open={formOpen}
@@ -549,6 +643,15 @@ export function Credit() {
         onRecordPayment={(a) => {
           setLedgerFor(null)
           setPayingFor(a)
+        }}
+        onEdit={(c) => {
+          setLedgerFor(null)
+          setEditing(c)
+          setFormOpen(true)
+        }}
+        onDelete={(c) => {
+          setLedgerFor(null)
+          setPendingDelete(c)
         }}
       />
 

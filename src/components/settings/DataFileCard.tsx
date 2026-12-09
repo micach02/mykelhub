@@ -25,7 +25,7 @@ export function DataFileCard() {
   const connected = state === 'ready' || state === 'saving'
 
   return (
-    <Card className="mt-4">
+    <Card>
       <CardHeader
         title="Data file"
         subtitle="Keep everything in a JSON file on this computer instead of only in the browser."
@@ -57,7 +57,7 @@ export function DataFileCard() {
           </p>
         ) : (
           <>
-            <div className="rounded-2xl bg-surface shadow-(--shadow-inset-sm) px-4 py-3">
+            <div className="rounded-2xl bg-surface-2 shadow-(--shadow-inset-sm) px-4 py-3">
               {connected ? (
                 <>
                   <p className="flex items-center gap-2 text-[13px] font-medium text-ink">

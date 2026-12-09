@@ -233,7 +233,7 @@ export function RecordSaleModal({
           </div>
 
           {products.length === 0 ? (
-            <p className="mt-3 rounded-2xl bg-surface shadow-(--shadow-inset-sm) px-4 py-6 text-center text-[13px] text-ink-2">
+            <p className="mt-3 rounded-2xl bg-surface-2 shadow-(--shadow-inset-sm) px-4 py-6 text-center text-[13px] text-ink-2">
               No products yet. Add them in Inventory, or add an item not in inventory below.
             </p>
           ) : (
@@ -249,7 +249,7 @@ export function RecordSaleModal({
                     className={cn(
                       'flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12.5px] transition-[color,box-shadow]',
                       taken > 0
-                        ? 'text-brand shadow-(--shadow-inset-sm)'
+                        ? 'bg-sign-soft font-semibold text-ink shadow-[inset_0_0_0_1.5px_var(--primary-edge)]'
                         : 'text-ink-2 shadow-(--shadow-control) hover:text-ink',
                       out && !onCredit && 'cursor-not-allowed opacity-45',
                     )}
@@ -262,7 +262,7 @@ export function RecordSaleModal({
                       </span>
                     ) : null}
                     {taken > 0 ? (
-                      <span className="tnum rounded bg-brand px-1 text-[10.5px] font-bold text-white">
+                      <span className="tnum rounded bg-brand px-1 text-[10.5px] font-bold text-brand-ink">
                         {taken}
                       </span>
                     ) : null}
@@ -405,7 +405,7 @@ export function RecordSaleModal({
         ) : null}
 
         {settlement === 'credit' && customer ? (
-          <div className="rounded-2xl bg-surface shadow-(--shadow-inset-sm) px-3.5 py-2.5">
+          <div className="rounded-2xl bg-surface-2 shadow-(--shadow-inset-sm) px-3.5 py-2.5">
             <p className="text-[12.5px] leading-relaxed text-ink">
               {customer.name} currently owes{' '}
               <span className="tnum font-semibold">{fmt.money(account?.balance ?? 0)}</span>. After
@@ -415,7 +415,7 @@ export function RecordSaleModal({
         ) : null}
 
         {showVault ? (
-          <div className="rounded-2xl bg-surface shadow-(--shadow-inset-sm) px-3.5 py-3">
+          <div className="rounded-2xl bg-surface-2 shadow-(--shadow-inset-sm) px-3.5 py-3">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <p className="text-[12px] text-ink-2">Money in the vault</p>

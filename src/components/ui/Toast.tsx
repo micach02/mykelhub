@@ -72,7 +72,7 @@ function ToastRow({ item }: { item: Toast }) {
 export function Toaster() {
   const toasts = useToasts((s) => s.toasts)
   return (
-    <div className="no-print pointer-events-none fixed right-4 bottom-4 z-[60] flex flex-col gap-2">
+    <div className="no-print pointer-events-none fixed right-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-[60] lg:bottom-4 flex flex-col gap-2">
       {toasts.map((t) => (
         <div key={t.id} className="pointer-events-auto">
           <ToastRow item={t} />

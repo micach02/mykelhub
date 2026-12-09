@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react'
-import { Download } from 'lucide-react'
+import { useMemo, useState, type ReactNode } from 'react'
+import { CalendarDays, Clock, Download, Layers, Trophy } from 'lucide-react'
 import { PageHeader } from '../components/ui/PageHeader'
+import { localName } from '../components/layout/nav'
 import { Card, CardBody, CardHeader } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { SegmentedControl } from '../components/ui/SegmentedControl'
@@ -89,6 +90,52 @@ export function Reports() {
       byHour,
     }
   }, [sales, payments, products, days])
+
+  const insights = useMemo(() => {
+    if (data.current.sales === 0) return null
+    const peak = <T extends { value: number }>(list: T[]) =>
+      list.reduce((best, item) => (item.value > best.value ? item : best), list[0])
+    const dayIndex = data.byWeekday.indexOf(peak(data.byWeekday))
+    const hour = peak(data.byHour)
+    const top = data.products[0]
+    const category = data.categories[0]
+    // 4 January 2026 was a Sunday, so day 0 lands on the right weekday name.
+    const weekday = new Date(2026, 0, 4 + dayIndex).toLocaleDateString(fmt.locale, {
+      weekday: 'long',
+    })
+    const hourLabel = new Date(2026, 0, 1, Number(hour.label)).toLocaleTimeString(fmt.locale, {
+      hour: 'numeric',
+    })
+    return [
+      {
+        icon: <CalendarDays size={16} aria-hidden />,
+        label: 'Busiest day',
+        value: weekday,
+        note: `${fmt.money(data.byWeekday[dayIndex].value)} on ${weekday}s`,
+      },
+      {
+        icon: <Clock size={16} aria-hidden />,
+        label: 'Busiest hour',
+        value: hourLabel,
+        note: `${fmt.money(hour.value)} in that hour`,
+      },
+      top && {
+        icon: <Trophy size={16} aria-hidden />,
+        label: 'Top seller',
+        value: top.name,
+        note: `${fmt.money(top.revenue)} · ${fmt.number(top.units)} sold`,
+      },
+      category && {
+        icon: <Layers size={16} aria-hidden />,
+        label: 'Top category',
+        value: category.category,
+        note:
+          data.current.revenue > 0
+            ? `${Math.round((category.revenue / data.current.revenue) * 100)}% of sales`
+            : fmt.money(category.revenue),
+      },
+    ].filter(Boolean) as Array<{ icon: ReactNode; label: string; value: string; note: string }>
+  }, [data, fmt])
 
   const accounts = useMemo(
     () => [...buildAccounts(customers, sales, payments, { dueDay }).values()],
@@ -197,6 +244,7 @@ export function Reports() {
   return (
     <>
       <PageHeader
+        eyebrow={localName('/reports')}
         title="Reports"
         subtitle="How the store is doing: sales, credit, and stock."
         actions={
@@ -221,7 +269,7 @@ export function Reports() {
         }
       />
 
-      <div className="mb-4">
+      <div className="mb-4 max-w-full">
         <SegmentedControl
           ariaLabel="Report"
           value={tab}
@@ -270,6 +318,30 @@ export function Reports() {
               deltaLabel={`vs ${fmt.money(data.collectedPrevious)}`}
             />
           </div>
+
+          {insights ? (
+            <Card className="mt-4">
+              <CardHeader title="At a glance" subtitle={`What the last ${days} days say`} />
+              {/* Hairlines between the cells are the line colour showing
+                  through a one-pixel gap. */}
+              <dl className="grid grid-cols-1 gap-px overflow-hidden rounded-b-3xl bg-line sm:grid-cols-2 lg:grid-cols-4">
+                {insights.map((item) => (
+                  <div key={item.label} className="flex min-w-0 items-start gap-3 bg-surface px-4 py-4 sm:px-5">
+                    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-sign-soft text-brand">
+                      {item.icon}
+                    </span>
+                    <div className="min-w-0">
+                      <dt className="text-[12px] font-medium text-ink-2">{item.label}</dt>
+                      <dd className="font-display mt-0.5 truncate text-[16px] leading-tight font-bold text-ink" title={item.value}>
+                        {item.value}
+                      </dd>
+                      <dd className="mt-0.5 truncate text-[11.5px] text-muted">{item.note}</dd>
+                    </div>
+                  </div>
+                ))}
+              </dl>
+            </Card>
+          ) : null}
 
           <Card className="mt-4">
             <CardHeader
@@ -371,13 +443,13 @@ export function Reports() {
               />
             ) : (
               <TableWrap>
-                <Table className="min-w-[640px]">
+                <Table className="min-w-[640px] max-sm:min-w-0">
                   <thead>
                     <tr>
                       <Th>Product</Th>
-                      <Th align="right">Units</Th>
+                      <Th align="right" className="max-sm:hidden">Units</Th>
                       <Th align="right">Sales</Th>
-                      <Th align="right">Profit</Th>
+                      <Th align="right" className="max-sm:hidden">Profit</Th>
                       <Th align="right">Margin</Th>
                     </tr>
                   </thead>
@@ -385,13 +457,13 @@ export function Reports() {
                     {data.products.slice(0, 30).map((p) => (
                       <Tr key={p.productId}>
                         <Td className="font-medium">{p.name}</Td>
-                        <Td align="right" numeric>
+                        <Td align="right" numeric className="max-sm:hidden">
                           {fmt.number(p.units)}
                         </Td>
                         <Td align="right" numeric className="font-semibold">
                           {fmt.money(p.revenue)}
                         </Td>
-                        <Td align="right" numeric>
+                        <Td align="right" numeric className="max-sm:hidden">
                           {fmt.money(p.profit)}
                         </Td>
                         <Td align="right" numeric className="text-ink-2">
@@ -467,14 +539,14 @@ export function Reports() {
               />
             ) : (
               <TableWrap>
-                <Table className="min-w-[700px]">
+                <Table className="min-w-[700px] max-sm:min-w-0">
                   <thead>
                     <tr>
                       <Th>Customer</Th>
                       <Th align="right">Balance</Th>
                       <Th>Age</Th>
-                      <Th align="right">Total charged</Th>
-                      <Th align="right">Total paid</Th>
+                      <Th align="right" className="max-sm:hidden">Total charged</Th>
+                      <Th align="right" className="max-sm:hidden">Total paid</Th>
                     </tr>
                   </thead>
                   <tbody>
@@ -499,10 +571,10 @@ export function Reports() {
                               {AGE_LABELS[bucket]}
                             </Badge>
                           </Td>
-                          <Td align="right" numeric className="text-ink-2">
+                          <Td align="right" numeric className="text-ink-2 max-sm:hidden">
                             {fmt.money(a.totalCharged)}
                           </Td>
-                          <Td align="right" numeric className="text-ink-2">
+                          <Td align="right" numeric className="text-ink-2 max-sm:hidden">
                             {fmt.money(a.totalPaid)}
                           </Td>
                         </Tr>
@@ -572,15 +644,15 @@ export function Reports() {
               />
             ) : (
               <TableWrap>
-                <Table className="min-w-[760px]">
+                <Table className="min-w-[760px] max-sm:min-w-0">
                   <thead>
                     <tr>
                       <Th>Name</Th>
                       <Th align="right">Monthly fee</Th>
-                      <Th align="right">Months billed</Th>
-                      <Th align="right">Months paid</Th>
+                      <Th align="right" className="max-sm:hidden">Months billed</Th>
+                      <Th align="right" className="max-sm:hidden">Months paid</Th>
                       <Th align="right">Parking owed</Th>
-                      <Th align="right">Total owed</Th>
+                      <Th align="right" className="max-sm:hidden">Total owed</Th>
                     </tr>
                   </thead>
                   <tbody>
@@ -597,16 +669,16 @@ export function Reports() {
                         <Td align="right" numeric>
                           {fmt.money(a.parkingRate)}
                         </Td>
-                        <Td align="right" numeric className="text-ink-2">
+                        <Td align="right" numeric className="text-ink-2 max-sm:hidden">
                           {a.parkingBilled}
                         </Td>
-                        <Td align="right" numeric className="text-ink-2">
+                        <Td align="right" numeric className="text-ink-2 max-sm:hidden">
                           {a.parkingCovered}
                         </Td>
                         <Td align="right" numeric className="font-semibold">
                           {a.parkingOwed > 0 ? fmt.money(a.parkingOwed) : '–'}
                         </Td>
-                        <Td align="right" numeric className="text-ink-2">
+                        <Td align="right" numeric className="text-ink-2 max-sm:hidden">
                           {fmt.money(a.balance)}
                         </Td>
                       </Tr>
@@ -669,13 +741,13 @@ export function Reports() {
               <EmptyState title="Everything is stocked" message="No product is running low." />
             ) : (
               <TableWrap>
-                <Table className="min-w-[640px]">
+                <Table className="min-w-[640px] max-sm:min-w-0">
                   <thead>
                     <tr>
                       <Th>Product</Th>
-                      <Th>Category</Th>
+                      <Th className="max-sm:hidden">Category</Th>
                       <Th align="right">Left</Th>
-                      <Th align="right">Reorder at</Th>
+                      <Th align="right" className="max-sm:hidden">Reorder at</Th>
                       <Th align="right">Cost to refill</Th>
                     </tr>
                   </thead>
@@ -685,11 +757,11 @@ export function Reports() {
                       return (
                         <Tr key={p.id}>
                           <Td className="font-medium">{p.name}</Td>
-                          <Td className="text-ink-2">{p.category}</Td>
+                          <Td className="text-ink-2 max-sm:hidden">{p.category}</Td>
                           <Td align="right" numeric>
                             {p.stock} {p.unit}
                           </Td>
-                          <Td align="right" numeric className="text-ink-2">
+                          <Td align="right" numeric className="text-ink-2 max-sm:hidden">
                             {p.reorderLevel}
                           </Td>
                           <Td align="right" numeric className="font-semibold">

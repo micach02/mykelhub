@@ -1,7 +1,16 @@
 import { useMemo } from 'react'
-import { ArrowDownLeft, ArrowUpRight, Pencil, SlidersHorizontal } from 'lucide-react'
+import {
+  Archive,
+  ArchiveRestore,
+  ArrowDownLeft,
+  ArrowUpRight,
+  Pencil,
+  SlidersHorizontal,
+  Trash2,
+} from 'lucide-react'
 import { Modal } from '../ui/Modal'
 import { Button } from '../ui/Button'
+import { Menu } from '../ui/Menu'
 import { StockBadge, Badge } from '../ui/Badge'
 import { Table, TableWrap, Td, Th, Tr } from '../ui/Table'
 import { useStore } from '../../store/useStore'
@@ -11,7 +20,7 @@ import type { Product } from '../../types'
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="rounded-2xl bg-surface shadow-(--shadow-inset-sm) px-3.5 py-3">
+    <div className="rounded-2xl bg-surface-2 shadow-(--shadow-inset-sm) px-3.5 py-3">
       <p className="text-[12px] text-ink-2">{label}</p>
       <p className="tnum mt-1 text-[17px] font-semibold text-ink">{value}</p>
       {hint ? <p className="mt-0.5 text-[11.5px] text-muted">{hint}</p> : null}
@@ -24,11 +33,16 @@ export function ProductDetailModal({
   onClose,
   onEdit,
   onAdjust,
+  onSetStatus,
+  onDelete,
 }: {
   product: Product | null
   onClose: () => void
   onEdit: (product: Product) => void
   onAdjust: (product: Product) => void
+  /** Archive and delete live here too, since a phone has no row to put them on. */
+  onSetStatus?: (product: Product, next: Product['status']) => void
+  onDelete?: (product: Product) => void
 }) {
   const fmt = useFormat()
   const movements = useStore((s) => s.movements)
@@ -67,7 +81,31 @@ export function ProductDetailModal({
       description={product.category}
       footer={
         <>
-          <Button onClick={() => onAdjust(product)}>
+          <Menu
+            variant="button"
+            label={`More for ${product.name}`}
+            items={[
+              onSetStatus &&
+                (product.status === 'archived'
+                  ? {
+                      label: 'Restore to active',
+                      icon: <ArchiveRestore size={15} />,
+                      onSelect: () => onSetStatus(product, 'active'),
+                    }
+                  : {
+                      label: 'Archive',
+                      icon: <Archive size={15} />,
+                      onSelect: () => onSetStatus(product, 'archived'),
+                    }),
+              onDelete && {
+                label: 'Delete product',
+                icon: <Trash2 size={15} />,
+                danger: true,
+                onSelect: () => onDelete(product),
+              },
+            ]}
+          />
+          <Button onClick={() => onAdjust(product)} disabled={product.status === 'archived'}>
             <SlidersHorizontal size={15} aria-hidden />
             Adjust stock
           </Button>
@@ -111,7 +149,7 @@ export function ProductDetailModal({
 
       <h3 className="mt-6 mb-2 text-[13px] font-semibold text-ink">Stock movements</h3>
       {history.length === 0 ? (
-        <p className="rounded-2xl bg-surface shadow-(--shadow-inset-sm) px-4 py-6 text-center text-[13px] text-ink-2">
+        <p className="rounded-2xl bg-surface-2 shadow-(--shadow-inset-sm) px-4 py-6 text-center text-[13px] text-ink-2">
           No movements recorded for this product yet.
         </p>
       ) : (

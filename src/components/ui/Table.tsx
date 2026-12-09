@@ -39,7 +39,7 @@ export function Th({
       scope="col"
       aria-sort={active ? (direction === 'asc' ? 'ascending' : 'descending') : undefined}
       className={cn(
-        'sticky top-0 z-10 border-b border-line bg-surface px-3 py-3 first:pl-5 last:pr-5 text-[11.5px] font-semibold tracking-wider whitespace-nowrap text-muted uppercase',
+        'sticky top-0 z-10 border-b border-line-strong bg-surface px-3 py-3 first:pl-5 last:pr-5 text-[11.5px] font-semibold tracking-wider whitespace-nowrap text-muted uppercase',
         alignment,
         className,
       )}

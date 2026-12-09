@@ -7,10 +7,10 @@ import type {
 import { useId } from 'react'
 import { cn } from '../../lib/utils'
 
-// Soft UI: a field is a well pressed into the page, with no border.
+// A field is a paper slip set into the page, with a firm edge to aim at.
 const CONTROL =
-  'rounded-xl border-0 bg-surface px-3.5 text-sm text-ink placeholder:text-muted ' +
-  'shadow-(--shadow-inset-sm) transition-shadow ' +
+  'rounded-xl border-0 bg-surface-pop px-3.5 text-sm text-ink placeholder:text-muted ' +
+  'shadow-(--shadow-inset) transition-shadow ' +
   'focus:ring-2 focus:ring-brand/45 focus:outline-none disabled:opacity-50'
 
 /**

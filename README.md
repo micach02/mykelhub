@@ -296,6 +296,18 @@ a small store has none of those, and leaving them out is the point.
 
 ## Design notes
 
+- **It looks like the store it runs.** Kraft-paper walls behind the wire mesh
+  of a shop window, a striped awning, and a yellow signboard with the store's
+  name in red signwriter's capitals (Bricolage Grotesque, bundled). The main
+  button is painted like the sign, yellow with dark ink, so red stays reserved
+  for danger. Dark mode is the same store at night under a warm bulb. Each page
+  carries what it is called at the counter (*Listahan ng utang*, *Paninda*,
+  *Benta*) above its plain English name.
+- **Built for the phone at the counter.** Below desktop width a bottom bar puts
+  the dashboard, the credit list and the shelves under the thumb, with a big
+  **Sell** button in the middle; **More** opens the full menu. The dashboard
+  opens on today: sales, collections and credit given since opening, with
+  Record sale and Credit sale right beside them.
 - **One palette, two modes.** Colors are CSS custom properties defined once on
   `:root` and redefined under `[data-theme="dark"]`. The dark steps are chosen for
   the dark surface, not flipped from light, and the theme is stamped on `<html>`

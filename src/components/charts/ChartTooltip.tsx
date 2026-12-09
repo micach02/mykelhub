@@ -18,7 +18,7 @@ export function ChartTooltip({
   footer?: ReactNode
 }) {
   return (
-    <div className="pointer-events-none min-w-44 rounded-lg border border-line bg-surface p-2.5 shadow-[var(--shadow-pop)]">
+    <div className="pointer-events-none min-w-44 rounded-xl border border-line bg-surface-pop p-2.5 shadow-(--shadow-pop)">
       <p className="mb-1.5 text-[12px] font-semibold text-ink">{title}</p>
       <ul className="flex flex-col gap-1">
         {rows.map((row) => (

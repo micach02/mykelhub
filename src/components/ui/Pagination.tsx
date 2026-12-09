@@ -56,7 +56,7 @@ function PageButton({
         'tnum grid h-8 min-w-8 place-items-center rounded-full px-2 text-[13px] font-medium transition-[color,box-shadow]',
         'disabled:pointer-events-none disabled:opacity-40',
         active
-          ? 'text-brand shadow-(--shadow-inset-sm)'
+          ? 'bg-sign-soft font-semibold text-ink shadow-[inset_0_0_0_1.5px_var(--primary-edge)]'
           : 'text-ink-2 shadow-(--shadow-control) hover:text-ink',
       )}
       {...rest}

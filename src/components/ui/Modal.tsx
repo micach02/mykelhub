@@ -46,7 +46,7 @@ export function Modal({
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 sm:p-6">
       <div
-        className="fixed inset-0 bg-[rgb(10_12_16/0.45)] backdrop-blur-sm"
+        className="fixed inset-0 bg-[rgb(38_24_10/0.5)] backdrop-blur-[2px]"
         onClick={onClose}
         aria-hidden
       />
@@ -57,13 +57,13 @@ export function Modal({
         aria-label={title}
         tabIndex={-1}
         className={cn(
-          'animate-fade-up relative my-auto w-full rounded-3xl border border-(--edge) bg-surface shadow-(--shadow-pop) backdrop-blur-2xl outline-none',
+          'animate-fade-up relative my-auto w-full rounded-3xl border border-(--edge) bg-surface shadow-(--shadow-pop) outline-none',
           widths[size],
         )}
       >
         <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
           <div>
-            <h2 className="text-[17px] font-semibold text-ink">{title}</h2>
+            <h2 className="text-[19px] leading-tight font-bold text-ink">{title}</h2>
             {description ? <p className="mt-1 text-[13px] text-muted">{description}</p> : null}
           </div>
           <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close dialog">

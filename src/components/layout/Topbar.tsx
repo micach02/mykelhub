@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import {
   AlertTriangle,
   ArrowRight,
@@ -7,7 +7,6 @@ import {
   Boxes,
   CarFront,
   CheckCircle2,
-  Menu,
   Monitor,
   Moon,
   NotebookPen,
@@ -15,6 +14,7 @@ import {
   Sun,
 } from 'lucide-react'
 import { Button } from '../ui/Button'
+import { BrandMark } from './BrandMark'
 import { SearchInput } from '../ui/SearchInput'
 import { RecordSaleModal } from '../sales/RecordSaleModal'
 import { useStore } from '../../store/useStore'
@@ -26,7 +26,7 @@ import type { Settlement, ThemePreference } from '../../types'
 const THEME_CYCLE: ThemePreference[] = ['light', 'dark', 'system']
 const THEME_ICON = { light: Sun, dark: Moon, system: Monitor }
 
-export function Topbar({ onOpenNav }: { onOpenNav: () => void }) {
+export function Topbar() {
   const navigate = useNavigate()
   const fmt = useFormat()
   const products = useStore((s) => s.products)
@@ -35,6 +35,7 @@ export function Topbar({ onOpenNav }: { onOpenNav: () => void }) {
   const payments = useStore((s) => s.payments)
   const dueDay = useStore((s) => s.settings.collectionDay)
   const theme = useStore((s) => s.settings.theme)
+  const storeName = useStore((s) => s.settings.storeName)
   const updateSettings = useStore((s) => s.updateSettings)
 
   const [query, setQuery] = useState('')
@@ -105,16 +106,12 @@ export function Topbar({ onOpenNav }: { onOpenNav: () => void }) {
 
   return (
     <>
-      <header className="no-print sticky top-0 z-20 flex h-16 items-center gap-3 bg-surface/85 px-4 backdrop-blur-xl sm:px-6">
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={onOpenNav}
-          className="lg:hidden"
-          aria-label="Open menu"
-        >
-          <Menu size={19} />
-        </Button>
+      <header className="no-print sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-line bg-[color-mix(in_srgb,var(--plane)_86%,transparent)] px-4 backdrop-blur-md sm:px-6">
+        {/* On a phone the sidebar is tucked away, so the store's name rides up here. */}
+        <Link to="/" className="flex min-w-0 items-center gap-2.5 lg:hidden" aria-label="Dashboard">
+          <BrandMark size="sm" />
+          <span className="sign-lettering truncate text-[17px] text-ink sm:max-w-44">{storeName}</span>
+        </Link>
 
         <div className="relative hidden max-w-md flex-1 sm:block">
           <SearchInput
@@ -195,13 +192,14 @@ export function Topbar({ onOpenNav }: { onOpenNav: () => void }) {
         </div>
 
         <div className="ml-auto flex items-center gap-1.5">
-          <Button size="sm" onClick={() => setSaleOpen('credit')}>
+          {/* Below desktop width the bottom bar's Sell button does this. */}
+          <Button size="sm" onClick={() => setSaleOpen('credit')} className="max-lg:hidden">
             <NotebookPen size={15} aria-hidden />
-            <span className="hidden sm:inline">Credit sale</span>
+            Credit sale
           </Button>
-          <Button variant="primary" size="sm" onClick={() => setSaleOpen('cash')}>
+          <Button variant="primary" size="sm" onClick={() => setSaleOpen('cash')} className="max-lg:hidden">
             <Plus size={15} aria-hidden />
-            <span className="hidden sm:inline">Record sale</span>
+            Record sale
           </Button>
 
           <div className="relative" ref={alertsRef}>

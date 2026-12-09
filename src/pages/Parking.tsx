@@ -1,31 +1,113 @@
-import { useMemo, useState } from 'react'
-import { Banknote, CarFront, CircleSlash, Download, Pencil, Play, Plus, X } from 'lucide-react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import {
+  Banknote,
+  CarFront,
+  Check,
+  CircleSlash,
+  Download,
+  Pencil,
+  Play,
+  Plus,
+  X,
+} from 'lucide-react'
 import { PageHeader } from '../components/ui/PageHeader'
-import { Card, CardBody, CardHeader } from '../components/ui/Card'
+import { localName } from '../components/layout/nav'
+import { Card, CardHeader } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { SearchInput } from '../components/ui/SearchInput'
 import { SegmentedControl } from '../components/ui/SegmentedControl'
-import { Table, TableWrap, Td, Th, Tr } from '../components/ui/Table'
 import { Badge } from '../components/ui/Badge'
+import { Avatar } from '../components/ui/Avatar'
+import { Menu } from '../components/ui/Menu'
 import { EmptyState } from '../components/ui/EmptyState'
 import { StatTile } from '../components/ui/StatTile'
 import { ConfirmDialog } from '../components/ui/Modal'
 import { toast } from '../components/ui/Toast'
-import { BarList } from '../components/charts/BarList'
 import { ParkingPlanModal } from '../components/parking/ParkingPlanModal'
 import { PaymentModal } from '../components/credit/PaymentModal'
 import { PaymentReceiptModal } from '../components/credit/PaymentReceiptModal'
 import { useStore } from '../store/useStore'
 import { useFormat } from '../lib/useFormat'
-import { buildAccounts, parkingSummary, paymentsBetween, type Account } from '../lib/analytics'
-import { downloadCsv, ordinal, plural, startOfDay } from '../lib/utils'
+import {
+  buildAccounts,
+  parkingMonths,
+  parkingSummary,
+  paymentsBetween,
+  type Account,
+  type MonthStanding,
+  type ParkingMonth,
+} from '../lib/analytics'
+import { cn, downloadCsv, ordinal, plural, startOfDay } from '../lib/utils'
 import { paymentMethodLabel } from '../lib/labels'
 import type { Customer, Payment } from '../types'
 
 type Filter = 'all' | 'behind' | 'stopped'
 
+const STANDING: Record<MonthStanding, { label: string; className: string; style?: CSSProperties }> = {
+  paid: {
+    label: 'Paid',
+    className: 'text-white',
+    style: { background: 'var(--status-good)' },
+  },
+  part: {
+    label: 'Part paid',
+    className: 'text-ink',
+    style: {
+      background:
+        'linear-gradient(135deg, var(--status-warning) 0 50%, color-mix(in srgb, var(--status-warning) 22%, transparent) 50%)',
+    },
+  },
+  unpaid: {
+    label: 'Unpaid',
+    className: 'text-critical',
+    style: {
+      background: 'color-mix(in srgb, var(--status-critical) 14%, transparent)',
+      boxShadow: 'inset 0 0 0 1.5px color-mix(in srgb, var(--status-critical) 55%, transparent)',
+    },
+  },
+  upcoming: {
+    label: 'Not yet due',
+    className: 'border-[1.5px] border-dashed border-line-strong text-muted',
+  },
+}
+
+/**
+ * One month of the fee as a little square: filled green when paid, half
+ * filled when part paid, ringed red when unpaid, dashed when not yet due.
+ * The mark inside and the word on hover carry the meaning, not the colour.
+ */
+function MonthChip({ month, locale }: { month: ParkingMonth; locale: string }) {
+  const look = STANDING[month.standing]
+  const name = month.month.toLocaleDateString(locale, { month: 'short' })
+  const full = month.month.toLocaleDateString(locale, { month: 'long', year: 'numeric' })
+  return (
+    <li className="flex flex-col items-center gap-1" title={`${full}: ${look.label}`}>
+      <span
+        className={cn('grid size-8 place-items-center rounded-lg text-[12px] font-bold', look.className)}
+        style={look.style}
+      >
+        {month.standing === 'paid' ? (
+          <Check size={15} strokeWidth={3} aria-hidden />
+        ) : month.standing === 'unpaid' ? (
+          <X size={15} strokeWidth={3} aria-hidden />
+        ) : month.standing === 'part' ? (
+          '½'
+        ) : (
+          '·'
+        )}
+      </span>
+      <span className="text-[10.5px] font-medium text-muted">{name}</span>
+      <span className="sr-only">
+        {full}: {look.label}
+      </span>
+    </li>
+  )
+}
+
 export function Parking() {
   const fmt = useFormat()
+  const [params, setParams] = useSearchParams()
   const customers = useStore((s) => s.customers)
   const sales = useStore((s) => s.sales)
   const payments = useStore((s) => s.payments)
@@ -41,6 +123,14 @@ export function Parking() {
   const [receiptFor, setReceiptFor] = useState<Payment | null>(null)
   const [pendingStop, setPendingStop] = useState<Customer | null>(null)
   const [pendingClear, setPendingClear] = useState<Customer | null>(null)
+
+  // The dashboard's to-do list links straight to whoever is behind.
+  useEffect(() => {
+    const wanted = params.get('filter')
+    if (!wanted) return
+    if (wanted === 'behind' || wanted === 'stopped' || wanted === 'all') setFilter(wanted)
+    setParams({}, { replace: true })
+  }, [params, setParams])
 
   const accounts = useMemo(
     () => buildAccounts(customers, sales, payments, { dueDay }),
@@ -64,13 +154,22 @@ export function Parking() {
     return paymentsBetween(payments, monthStart, now).reduce((s, p) => s + p.amount, 0)
   }, [payments])
 
-  const behind = useMemo(
+  const counts = useMemo(() => {
+    const list = parkers.map((c) => accounts.get(c.id)!)
+    return {
+      all: list.length,
+      behind: list.filter((a) => a.parkingBehind > 0).length,
+      stopped: list.filter((a) => !a.parkingActive).length,
+    }
+  }, [parkers, accounts])
+
+  /** The last six months of each parker's fee, for the strip on their card. */
+  const strips = useMemo(
     () =>
-      [...accounts.values()]
-        .filter((a) => a.parks && a.parkingOwed > 0)
-        .sort((a, b) => b.parkingOwed - a.parkingOwed)
-        .slice(0, 6),
-    [accounts],
+      new Map(
+        parkers.map((c) => [c.id, parkingMonths(c, sales, payments, { dueDay })] as const),
+      ),
+    [parkers, sales, payments, dueDay],
   )
 
   const rows = useMemo(() => {
@@ -126,6 +225,7 @@ export function Parking() {
     return (
       <>
         <PageHeader
+          eyebrow={localName('/parking')}
           title="Parking"
           subtitle={`A monthly fee, due on the ${ordinal(dueDay)} of each month. Unpaid months join what they owe you.`}
           actions={
@@ -162,14 +262,23 @@ export function Parking() {
   return (
     <>
       <PageHeader
+        eyebrow={localName('/parking')}
         title="Parking"
         subtitle={`A monthly fee, due on the ${ordinal(dueDay)} of each month. Unpaid months join what they owe you.`}
         actions={
           <>
-            <Button onClick={exportCsv} disabled={rows.length === 0}>
-              <Download size={15} aria-hidden />
-              Export
-            </Button>
+            <Menu
+              variant="button"
+              label="More parking actions"
+              items={[
+                {
+                  label: 'Export the list (CSV)',
+                  icon: <Download size={15} />,
+                  onSelect: exportCsv,
+                  disabled: rows.length === 0,
+                },
+              ]}
+            />
             <Button variant="primary" onClick={() => setPlanFor('any')}>
               <Plus size={16} aria-hidden />
               Add parking fee
@@ -207,53 +316,41 @@ export function Parking() {
         />
       </div>
 
-      {behind.length > 0 ? (
-        <Card className="mt-4">
-          <CardHeader title="Behind on parking" subtitle="Unpaid months, largest first" />
-          <CardBody>
-            <BarList
-              rows={behind.map((a) => ({
-                id: a.customerId,
-                label: a.name,
-                value: a.parkingOwed,
-                meta:
-                  a.parkingBehind > 0
-                    ? `${a.parkingBehind} month${a.parkingBehind === 1 ? '' : 's'}`
-                    : 'part paid',
-              }))}
-              formatValue={fmt.money}
-              onSelect={(id) => {
-                const account = accounts.get(id)
-                if (account) setPayFor(account)
-              }}
-            />
-          </CardBody>
-        </Card>
-      ) : null}
+      <div className="mt-6 mb-3 flex flex-col gap-3 lg:flex-row lg:items-center">
+        <SearchInput
+          value={query}
+          onChange={setQuery}
+          placeholder="Search a name"
+          className="lg:max-w-xs lg:flex-1"
+        />
+        <SegmentedControl
+          ariaLabel="Filter"
+          value={filter}
+          onChange={setFilter}
+          size="sm"
+          segments={[
+            { value: 'all', label: 'All', count: counts.all },
+            { value: 'behind', label: 'Behind', count: counts.behind },
+            { value: 'stopped', label: 'Stopped', count: counts.stopped },
+          ]}
+        />
+        {/* What the squares on each card mean. */}
+        <ul className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-muted lg:ml-auto">
+          {(['paid', 'part', 'unpaid', 'upcoming'] as const).map((standing) => (
+            <li key={standing} className="flex items-center gap-1.5">
+              <span
+                className={cn('size-3 rounded-[4px]', STANDING[standing].className)}
+                style={STANDING[standing].style}
+                aria-hidden
+              />
+              {STANDING[standing].label}
+            </li>
+          ))}
+        </ul>
+      </div>
 
-      <Card className="mt-4">
-        <div className="flex flex-col gap-3 border-b border-line p-4 lg:flex-row lg:items-center">
-          <SearchInput
-            value={query}
-            onChange={setQuery}
-            placeholder="Search a name"
-            className="lg:max-w-xs lg:flex-1"
-          />
-          <SegmentedControl
-            ariaLabel="Filter"
-            value={filter}
-            onChange={setFilter}
-            size="sm"
-            segments={[
-              { value: 'all', label: 'All' },
-              { value: 'behind', label: 'Behind' },
-              { value: 'stopped', label: 'Stopped' },
-            ]}
-          />
-          <p className="text-[12.5px] text-muted lg:ml-auto">{plural(rows.length, 'parker')}</p>
-        </div>
-
-        {rows.length === 0 ? (
+      {rows.length === 0 ? (
+        <Card>
           <EmptyState
             title="No matches"
             message="Try a different filter, or clear the search."
@@ -270,130 +367,116 @@ export function Parking() {
               </Button>
             }
           />
-        ) : (
-          <TableWrap>
-            <Table className="min-w-[820px]">
-              <thead>
-                <tr>
-                  <Th>Name</Th>
-                  <Th align="right">Monthly fee</Th>
-                  <Th>Paid through</Th>
-                  <Th>Standing</Th>
-                  <Th align="right">Parking owed</Th>
-                  <Th align="right">Total owed</Th>
-                  <Th align="right">Actions</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((c) => {
-                  const a = accounts.get(c.id)!
-                  return (
-                    <Tr key={c.id}>
-                      <Td>
-                        <span className="font-medium">{c.name}</span>
-                        {c.phone ? (
-                          <span className="block text-[12px] text-muted">{c.phone}</span>
-                        ) : null}
-                      </Td>
-                      <Td align="right" numeric>
-                        {fmt.money(a.parkingRate)}
-                        <span className="block text-[11px] text-muted">per month</span>
-                      </Td>
-                      <Td className="text-ink-2">
-                        <span className="text-[12.5px]">{monthLabel(a.parkingPaidThrough)}</span>
-                        <span className="block text-[11.5px] text-muted">
-                          {a.parkingCovered} of {plural(a.parkingBilled, 'month')}
-                        </span>
-                      </Td>
-                      <Td>
-                        {!a.parkingActive ? (
-                          <Badge tone="neutral">Stopped</Badge>
-                        ) : a.parkingBehind === 0 ? (
-                          <Badge tone="good">Up to date</Badge>
-                        ) : (
-                          <Badge tone={a.parkingBehind >= 2 ? 'critical' : 'warning'}>
-                            {a.parkingBehind} month{a.parkingBehind === 1 ? '' : 's'} behind
-                          </Badge>
-                        )}
-                      </Td>
-                      <Td align="right" numeric>
-                        {a.parkingOwed > 0 ? (
-                          <span className="font-semibold">{fmt.money(a.parkingOwed)}</span>
-                        ) : (
-                          <span className="text-muted">&ndash;</span>
-                        )}
-                      </Td>
-                      <Td align="right" numeric className="text-ink-2">
-                        {fmt.money(a.balance)}
-                        {a.goodsOwed > 0 ? (
-                          <span className="block text-[11px] text-muted">
-                            incl. {fmt.money(a.goodsOwed)} goods
-                          </span>
-                        ) : null}
-                      </Td>
-                      <Td align="right">
-                        <span className="flex items-center justify-end gap-0.5">
-                          <Button
-                            size="sm"
-                            variant="primary"
-                            disabled={a.balance <= 0}
-                            onClick={() => setPayFor(a)}
-                          >
-                            <Banknote size={14} aria-hidden />
-                            Pay
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            title="Edit fee"
-                            aria-label={`Edit parking fee for ${c.name}`}
-                            onClick={() => setPlanFor(c)}
-                          >
-                            <Pencil size={15} />
-                          </Button>
-                          {a.parkingActive ? (
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              title="Stop charging"
-                              aria-label={`Stop charging ${c.name}`}
-                              onClick={() => setPendingStop(c)}
-                            >
-                              <CircleSlash size={15} />
-                            </Button>
-                          ) : (
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              title="Resume"
-                              aria-label={`Resume ${c.name}`}
-                              onClick={() => {
+        </Card>
+      ) : (
+        // One card per parker: who, the fee, six months at a glance, and what
+        // is owed, with collecting the money right there.
+        <ul className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2 2xl:grid-cols-3">
+          {rows.map((c) => {
+            const a = accounts.get(c.id)!
+            const strip = strips.get(c.id) ?? []
+            return (
+              <li
+                key={c.id}
+                className="flex flex-col rounded-3xl border border-(--edge) bg-surface shadow-(--shadow-card)"
+              >
+                <div className="flex items-start gap-3 p-4 pb-3">
+                  <Avatar name={c.name} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[15px] font-semibold text-ink">{c.name}</p>
+                    <p className="text-[12px] text-muted">
+                      <span className="tnum font-medium text-ink-2">{fmt.money(a.parkingRate)}</span> a
+                      month
+                    </p>
+                    {c.phone ? <p className="tnum truncate text-[11.5px] text-muted">{c.phone}</p> : null}
+                  </div>
+                  {!a.parkingActive ? (
+                    <Badge tone="neutral">Stopped</Badge>
+                  ) : a.parkingBehind === 0 ? (
+                    <Badge tone="good">Up to date</Badge>
+                  ) : (
+                    <Badge tone={a.parkingBehind >= 2 ? 'critical' : 'warning'}>
+                      {a.parkingBehind} month{a.parkingBehind === 1 ? '' : 's'} behind
+                    </Badge>
+                  )}
+                </div>
+
+                <div className="px-4 pb-4">
+                  <ol className="flex flex-wrap gap-2" aria-label="The last six months">
+                    {strip.map((m) => (
+                      <MonthChip key={m.month.toISOString()} month={m} locale={fmt.locale} />
+                    ))}
+                  </ol>
+                  <p className="mt-2 text-[11.5px] text-muted">
+                    Paid through {monthLabel(a.parkingPaidThrough)} · {a.parkingCovered} of{' '}
+                    {plural(a.parkingBilled, 'month')} paid
+                  </p>
+                </div>
+
+                <div className="mt-auto flex items-center justify-between gap-3 border-t border-line px-4 py-3">
+                  <div className="min-w-0">
+                    <p className="text-[11.5px] text-muted">Parking owed</p>
+                    <p
+                      className={cn(
+                        'tnum text-[17px] leading-tight font-bold',
+                        a.parkingOwed > 0 ? 'text-ink' : 'text-ink-2',
+                      )}
+                    >
+                      {a.parkingOwed > 0 ? fmt.money(a.parkingOwed) : 'Paid up'}
+                    </p>
+                    {a.goodsOwed > 0 ? (
+                      <p className="truncate text-[11px] text-muted">
+                        plus {fmt.money(a.goodsOwed)} goods on credit
+                      </p>
+                    ) : null}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <Button
+                      size="sm"
+                      variant={a.parkingOwed > 0 ? 'primary' : 'secondary'}
+                      disabled={a.balance <= 0}
+                      onClick={() => setPayFor(a)}
+                    >
+                      <Banknote size={14} aria-hidden />
+                      Collect
+                    </Button>
+                    <Menu
+                      label={`More for ${c.name}`}
+                      items={[
+                        {
+                          label: 'Edit the fee',
+                          icon: <Pencil size={15} />,
+                          onSelect: () => setPlanFor(c),
+                        },
+                        a.parkingActive
+                          ? {
+                              label: 'Stop charging',
+                              icon: <CircleSlash size={15} />,
+                              onSelect: () => setPendingStop(c),
+                            }
+                          : {
+                              label: 'Resume charging',
+                              icon: <Play size={15} />,
+                              onSelect: () => {
                                 resumeParking(c.id)
                                 toast.info(`${c.name} is parking again. The fee resumes.`)
-                              }}
-                            >
-                              <Play size={15} />
-                            </Button>
-                          )}
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            title="Remove parking fee"
-                            aria-label={`Remove parking fee for ${c.name}`}
-                            onClick={() => setPendingClear(c)}
-                          >
-                            <X size={15} />
-                          </Button>
-                        </span>
-                      </Td>
-                    </Tr>
-                  )
-                })}
-              </tbody>
-            </Table>
-          </TableWrap>
-        )}
-      </Card>
+                              },
+                            },
+                        {
+                          label: 'Remove parking fee',
+                          icon: <X size={15} />,
+                          danger: true,
+                          onSelect: () => setPendingClear(c),
+                        },
+                      ]}
+                    />
+                  </div>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      )}
 
       <Card className="mt-4">
         <CardHeader
@@ -407,35 +490,25 @@ export function Parking() {
             icon={<Banknote size={20} aria-hidden />}
           />
         ) : (
-          <TableWrap>
-            <Table className="min-w-[520px]">
-              <thead>
-                <tr>
-                  <Th>Name</Th>
-                  <Th>Date paid</Th>
-                  <Th>Note</Th>
-                  <Th align="right">Amount</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {recentPayments.map((payment) => (
-                  <Tr key={payment.id}>
-                    <Td className="font-medium">{nameOf(payment.customerId)}</Td>
-                    <Td className="whitespace-nowrap text-ink-2">{fmt.date(payment.createdAt)}</Td>
-                    <Td className="text-ink-2">
-                      <span className="text-[12.5px]">{payment.note ?? '–'}</span>
-                      <span className="block text-[11.5px] text-muted">
-                        {paymentMethodLabel(payment.method)}
-                      </span>
-                    </Td>
-                    <Td align="right" numeric className="font-semibold">
-                      {fmt.money(payment.amount)}
-                    </Td>
-                  </Tr>
-                ))}
-              </tbody>
-            </Table>
-          </TableWrap>
+          <ul className="divide-y divide-line">
+            {recentPayments.map((payment) => (
+              <li key={payment.id} className="flex items-center gap-3 px-4 py-3 sm:px-5">
+                <Avatar name={nameOf(payment.customerId)} size="sm" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[13.5px] font-semibold text-ink">
+                    {nameOf(payment.customerId)}
+                  </span>
+                  <span className="block truncate text-[11.5px] text-muted">
+                    {fmt.date(payment.createdAt)} · {paymentMethodLabel(payment.method)}
+                    {payment.note ? ` · ${payment.note}` : ''}
+                  </span>
+                </span>
+                <span className="tnum shrink-0 text-[14px] font-bold" style={{ color: 'var(--delta-up)' }}>
+                  +{fmt.money(payment.amount)}
+                </span>
+              </li>
+            ))}
+          </ul>
         )}
       </Card>
 
