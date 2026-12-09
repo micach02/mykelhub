@@ -174,7 +174,7 @@ export function CloudCard() {
             <div className="mb-4 rounded-2xl bg-surface shadow-(--shadow-inset-sm) px-4 py-3">
               <p className="text-[12px] text-ink-2">Project saved</p>
               <p className="text-[13px] font-medium break-all text-ink">
-                {readConfig()?.url ?? ''}
+                {readConfig().url}
               </p>
               <p className="mt-1 text-[12px] text-ink-2">
                 Now sign in, or create the account if this is the first time.

@@ -342,12 +342,13 @@ free Supabase project. Setup, once:
    [supabase/verify.sql](supabase/verify.sql), which should report "yes"
    on every row.
 3. In the project's **Settings**, copy the URL from **Data API** and the
-   public key from **API Keys**, and build them into the app: set them as the
-   repository variables `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`
-   under **Settings → Secrets and variables → Actions → Variables**, then run
-   the **Deploy to GitHub Pages** workflow again. Nobody signing in is ever
-   asked for them. For a local build, put the same two lines in `.env.local`
-   (see `.env.example`).
+   public key from **API Keys**, and put them in `STORE_PROJECT` in
+   [src/lib/cloud.ts](src/lib/cloud.ts). Every build signs in to that
+   project, so nobody signing in is ever asked for it. To build a different
+   project in without editing the code, set the repository variables
+   `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` under **Settings → Secrets
+   and variables → Actions → Variables**, or the same two lines in
+   `.env.local` for a local build (see `.env.example`).
    (Older Supabase dashboards had these together under Settings → API.)
 4. Create the single account. The least fiddly way is in Supabase under
    **Authentication → Users → Add user**, ticking **Auto Confirm User** —
@@ -380,10 +381,9 @@ edits are kept on the device and go up once it is back, rather than the owner
 being locked out of their own store.
 
 The login page only ever asks for an email and password: the project comes
-with the build, from the repository variables in step 3, so its details stay
-out of the repository itself. A build made without them shows **Use on this
-device only** instead, for working without the cloud. Settings → Cloud sync
-can still point one device at a different project by hand.
+with the build (step 3). Settings → Cloud sync can still point one device at a
+different project by hand, and a device whose project was removed there gets
+**Use on this device only** on the login page, for working without the cloud.
 
 **The anon key is public.** A static site cannot hide it, and it is not meant
 to be hidden. What keeps the data private is the row-level security policy in

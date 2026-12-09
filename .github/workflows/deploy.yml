@@ -27,12 +27,11 @@ jobs:
       - run: npm ci
       - run: npm run build
         env:
-          # Set these as repository variables (Settings, Secrets and variables,
-          # Actions, Variables) to build your Supabase project in: the login
-          # page never asks for it, only for the email and password. The anon
-          # key is public by design; the row-level security policy keeps data
-          # private. Left unset, the app has no cloud sign-in and keeps the
-          # store on each device alone.
+          # Optional. The store's Supabase project is built in already, in
+          # src/lib/cloud.ts. Set these as repository variables (Settings,
+          # Secrets and variables, Actions, Variables) only to build a
+          # different project in instead. The anon key is public by design;
+          # the row-level security policy keeps data private.
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
       - uses: actions/configure-pages@v5

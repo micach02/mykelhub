@@ -12,7 +12,7 @@ import { useStore } from '../store/useStore'
 /**
  * The way in. Email and password open the store and keep it in step with the
  * cloud. Nobody is asked for the project here: it comes with the build. A
- * build without one says so and offers this device alone.
+ * device whose project was removed in Settings is offered this device alone.
  */
 export function Login() {
   const navigate = useNavigate()
@@ -38,9 +38,9 @@ export function Login() {
   // Already signed in: straight through to where they were going.
   if (email && state !== 'off') return <Navigate to={from} replace />
 
-  // Only a build made without the project lands here with none.
+  // Only a device whose project was removed in Settings lands here with none.
   const noProject = state === 'off'
-  const host = readConfig()?.url.replace(/^https:[/][/]/, '') ?? ''
+  const host = readConfig().url.replace(/^https:[/][/]/, '')
   const creating = mode === 'create'
 
   async function submit(e: FormEvent) {
@@ -87,8 +87,7 @@ export function Login() {
           {noProject ? (
             <div className="flex flex-col gap-4">
               <p className="text-[13px] leading-relaxed text-ink-2">
-                Cloud sign-in is not set up for this copy of the app, so the store stays on this
-                device.
+                This device is not connected to a cloud project, so the store stays here.
               </p>
               <Button
                 variant="primary"

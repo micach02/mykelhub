@@ -2,13 +2,14 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { StoreSnapshot } from '../types'
 
 /**
- * Talking to Supabase. The project details are entered in Settings rather
- * than baked into the build, so the app can be pointed at a project without
- * a rebuild and the key never has to sit in the repository.
+ * Talking to Supabase. The store's project is built into the app, so nobody
+ * signing in is asked for it. A device can still be pointed at a different
+ * project from Settings, which saves it on that device alone.
  *
- * The anon key is public by design — a static site cannot hide it. What keeps
- * the data private is the row-level security policy in supabase/schema.sql,
- * which limits every row to the account that owns it.
+ * The publishable key is public by design — a static site cannot hide it, and
+ * it ships in every copy of the page. What keeps the data private is the
+ * row-level security policy in supabase/schema.sql, which limits every row to
+ * the account that owns it. Never put a secret key here.
  */
 
 const CONFIG_KEY = 'mykelhub.cloud'
@@ -18,38 +19,32 @@ export interface CloudConfig {
   anonKey: string
 }
 
-export function readConfig(): CloudConfig | null {
+/** The store's own project, which every build signs in to. */
+const STORE_PROJECT: CloudConfig = {
+  url: 'https://apevxxelrajytfsdqpbm.supabase.co',
+  anonKey: 'sb_publishable_dPJL7CL77EnT8obQGFyH5w_gW3Ulj_K',
+}
+
+export function readConfig(): CloudConfig {
   try {
     const raw = localStorage.getItem(CONFIG_KEY)
-    if (!raw) return fromEnv()
+    if (!raw) return builtIn()
     const parsed = JSON.parse(raw) as Partial<CloudConfig>
-    if (!parsed.url || !parsed.anonKey) return fromEnv()
+    if (!parsed.url || !parsed.anonKey) return builtIn()
     return { url: parsed.url, anonKey: parsed.anonKey }
   } catch {
-    return fromEnv()
+    return builtIn()
   }
 }
 
 /**
- * Where the project came from: saved on this device, which can be changed
- * from the app, or built in, which only a new build can change.
+ * The project this build signs in to. VITE_SUPABASE_URL and
+ * VITE_SUPABASE_ANON_KEY, when both are set, build in a different one.
  */
-export function configSource(): 'saved' | 'built-in' | null {
-  try {
-    const raw = localStorage.getItem(CONFIG_KEY)
-    const parsed = raw ? (JSON.parse(raw) as Partial<CloudConfig>) : null
-    if (parsed?.url && parsed.anonKey) return 'saved'
-  } catch {
-    /* storage unavailable or unreadable: fall through to the build */
-  }
-  return fromEnv() ? 'built-in' : null
-}
-
-/** A project baked in at build time, for anyone who prefers it that way. */
-function fromEnv(): CloudConfig | null {
+function builtIn(): CloudConfig {
   const url = import.meta.env.VITE_SUPABASE_URL
   const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
-  return url && anonKey ? { url, anonKey } : null
+  return url && anonKey ? { url: tidyUrl(url), anonKey } : STORE_PROJECT
 }
 
 export function writeConfig(config: CloudConfig | null): void {
