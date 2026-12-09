@@ -1,18 +1,18 @@
 import { useState, type FormEvent } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowRight, Cloud, Eye, EyeOff, HardDrive, Loader2 } from 'lucide-react'
+import { Cloud, Eye, EyeOff, HardDrive, Loader2 } from 'lucide-react'
 import { Button } from '../components/ui/Button'
 import { Field, TextInput } from '../components/ui/Field'
 import { toast } from '../components/ui/Toast'
 import { BrandMark, Splash } from '../components/layout/BrandMark'
 import { useCloudSync } from '../lib/cloudSync'
-import { checkAnonKey, configSource, readConfig, tidyUrl, urlLooksValid } from '../lib/cloud'
+import { readConfig } from '../lib/cloud'
 import { useStore } from '../store/useStore'
 
 /**
  * The way in. Email and password open the store and keep it in step with the
- * cloud. A device that has never seen the project is asked for it first, once,
- * and anyone without a cloud project can carry on with this device alone.
+ * cloud. Nobody is asked for the project here: it comes with the build. A
+ * build without one says so and offers this device alone.
  */
 export function Login() {
   const navigate = useNavigate()
@@ -23,8 +23,6 @@ export function Login() {
   const email = useCloudSync((s) => s.email)
   const message = useCloudSync((s) => s.message)
   const localOnly = useCloudSync((s) => s.localOnly)
-  const configure = useCloudSync((s) => s.configure)
-  const disconnect = useCloudSync((s) => s.disconnect)
   const signIn = useCloudSync((s) => s.signIn)
   const signUp = useCloudSync((s) => s.signUp)
   const chooseLocalOnly = useCloudSync((s) => s.chooseLocalOnly)
@@ -36,32 +34,14 @@ export function Login() {
   const [showPassword, setShowPassword] = useState(false)
   const [busy, setBusy] = useState(false)
 
-  const [url, setUrl] = useState('')
-  const [anonKey, setAnonKey] = useState('')
-  const [urlError, setUrlError] = useState('')
-  const [keyError, setKeyError] = useState('')
-
   if (state === 'starting') return <Splash />
   // Already signed in: straight through to where they were going.
   if (email && state !== 'off') return <Navigate to={from} replace />
 
-  const needsProject = state === 'off'
-  const source = configSource()
+  // Only a build made without the project lands here with none.
+  const noProject = state === 'off'
   const host = readConfig()?.url.replace(/^https:[/][/]/, '') ?? ''
   const creating = mode === 'create'
-
-  async function connect(e: FormEvent) {
-    e.preventDefault()
-    const next = { url: tidyUrl(url), anonKey: anonKey.trim() }
-    const urlOk = urlLooksValid(next.url)
-    const key = checkAnonKey(next.anonKey)
-    setUrlError(urlOk ? '' : 'Expected something like https://abcdefgh.supabase.co')
-    setKeyError(key.ok ? '' : key.reason)
-    if (!urlOk || !key.ok) return
-    setBusy(true)
-    await configure(next)
-    setBusy(false)
-  }
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -88,15 +68,15 @@ export function Login() {
 
   return (
     <div className="flex min-h-full items-center justify-center px-4 py-10">
-      <div className="w-full max-w-[26rem]">
+      <div className="w-full max-w-104">
         <div className="mb-7 flex flex-col items-center text-center">
           <BrandMark size="lg" />
           <h1 className="mt-5 text-[26px] leading-tight font-semibold text-ink">
-            {needsProject ? 'Connect your store' : creating ? 'Create your account' : 'Welcome back'}
+            {noProject ? 'Welcome' : creating ? 'Create your account' : 'Welcome back'}
           </h1>
           <p className="mt-2 max-w-sm text-[13.5px] leading-relaxed text-muted">
-            {needsProject
-              ? 'Tell this device which cloud project holds your store. You only do this once per device.'
+            {noProject
+              ? `Open ${storeName} and keep it on this device.`
               : creating
                 ? 'One account for the store. Sign in with it on your phone and your computer.'
                 : `Sign in to open ${storeName} and keep it in sync on every device.`}
@@ -104,45 +84,23 @@ export function Login() {
         </div>
 
         <div className="rounded-3xl border border-(--edge) bg-surface p-6 shadow-(--shadow-card) backdrop-blur-xl sm:p-7">
-          {needsProject ? (
-            <form onSubmit={connect} className="flex flex-col gap-4" noValidate>
-              <Field
-                label="Project URL"
-                required
-                error={urlError}
-                hint="Supabase, Settings, Data API."
+          {noProject ? (
+            <div className="flex flex-col gap-4">
+              <p className="text-[13px] leading-relaxed text-ink-2">
+                Cloud sign-in is not set up for this copy of the app, so the store stays on this
+                device.
+              </p>
+              <Button
+                variant="primary"
+                size="lg"
+                autoFocus
+                onClick={workLocally}
+                className="mt-1 w-full justify-center"
               >
-                {(id) => (
-                  <TextInput
-                    id={id}
-                    autoFocus
-                    value={url}
-                    onChange={(e) => setUrl(e.target.value)}
-                    placeholder="https://abcdefgh.supabase.co"
-                  />
-                )}
-              </Field>
-              <Field
-                label="Public key"
-                required
-                error={keyError}
-                hint="Supabase, Settings, API Keys. The publishable or anon key, never a secret one."
-              >
-                {(id) => (
-                  <TextInput
-                    id={id}
-                    value={anonKey}
-                    onChange={(e) => setAnonKey(e.target.value)}
-                    placeholder="sb_publishable_… or eyJhbGciOi…"
-                  />
-                )}
-              </Field>
-              <Button type="submit" variant="primary" size="lg" disabled={busy} className="mt-1 w-full justify-center">
-                {busy ? <Loader2 size={17} className="animate-spin" aria-hidden /> : null}
-                {busy ? 'Connecting…' : 'Continue'}
-                {busy ? null : <ArrowRight size={17} aria-hidden />}
+                <HardDrive size={17} aria-hidden />
+                {localOnly ? 'Back to the store' : 'Use on this device only'}
               </Button>
-            </form>
+            </div>
           ) : (
             <form onSubmit={submit} className="flex flex-col gap-4">
               <Field label="Email">
@@ -227,37 +185,12 @@ export function Login() {
           )}
         </div>
 
-        <div className="mt-6 flex flex-col items-center gap-2 text-center text-[12.5px] text-muted">
-          {needsProject ? (
-            <button
-              type="button"
-              onClick={workLocally}
-              className="flex items-center gap-1.5 font-medium text-ink-2 hover:text-ink"
-            >
-              <HardDrive size={14} aria-hidden />
-              {localOnly ? 'Back to the store' : 'Use on this device only'}
-            </button>
-          ) : (
-            <>
-              <p className="flex items-center gap-1.5">
-                <Cloud size={14} aria-hidden />
-                {host}
-              </p>
-              {source === 'saved' ? (
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await disconnect()
-                    toast.info('Project removed from this device. Your data stays here.')
-                  }}
-                  className="font-medium text-ink-2 hover:text-ink"
-                >
-                  Use a different project
-                </button>
-              ) : null}
-            </>
-          )}
-        </div>
+        {noProject ? null : (
+          <p className="mt-6 flex items-center justify-center gap-1.5 text-center text-[12.5px] text-muted">
+            <Cloud size={14} aria-hidden />
+            {host}
+          </p>
+        )}
       </div>
     </div>
   )

@@ -342,8 +342,12 @@ free Supabase project. Setup, once:
    [supabase/verify.sql](supabase/verify.sql), which should report "yes"
    on every row.
 3. In the project's **Settings**, copy the URL from **Data API** and the
-   public key from **API Keys**. The app asks for both on its login page the
-   first time a device opens it (they can also go in Settings → Cloud sync).
+   public key from **API Keys**, and build them into the app: set them as the
+   repository variables `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`
+   under **Settings → Secrets and variables → Actions → Variables**, then run
+   the **Deploy to GitHub Pages** workflow again. Nobody signing in is ever
+   asked for them. For a local build, put the same two lines in `.env.local`
+   (see `.env.example`).
    (Older Supabase dashboards had these together under Settings → API.)
 4. Create the single account. The least fiddly way is in Supabase under
    **Authentication → Users → Add user**, ticking **Auto Confirm User** —
@@ -373,15 +377,13 @@ device and returns to the login page.
 
 A device that has signed in before still opens when the connection is down:
 edits are kept on the device and go up once it is back, rather than the owner
-being locked out of their own store. A device with no project shows a connect
-step instead, with **Use on this device only** for working without the cloud.
+being locked out of their own store.
 
-The project details are entered on each device rather than built in, so they
-stay out of the repository. To skip that step on new devices, build the
-project in: set the repository variables `VITE_SUPABASE_URL` and
-`VITE_SUPABASE_ANON_KEY` under **Settings → Secrets and variables → Actions →
-Variables**, and the GitHub Pages build picks them up. `.env.example` shows the
-same for a local build.
+The login page only ever asks for an email and password: the project comes
+with the build, from the repository variables in step 3, so its details stay
+out of the repository itself. A build made without them shows **Use on this
+device only** instead, for working without the cloud. Settings → Cloud sync
+can still point one device at a different project by hand.
 
 **The anon key is public.** A static site cannot hide it, and it is not meant
 to be hidden. What keeps the data private is the row-level security policy in

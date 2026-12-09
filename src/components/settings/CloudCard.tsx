@@ -11,8 +11,8 @@ import { useFormat } from '../../lib/useFormat'
 
 /**
  * Connecting the store to a Supabase project, so the same data is on the
- * phone and the PC. The project details are entered here rather than built
- * in, which keeps them out of the repository.
+ * phone and the PC. The project normally comes with the build; entering one
+ * here is for pointing a single device at a different project.
  */
 export function CloudCard() {
   const fmt = useFormat()
