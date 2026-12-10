@@ -50,17 +50,3 @@ export function useChartTheme(): ChartTheme {
 
   return theme
 }
-
-/** Categorical slots in their fixed validated order — never cycled. */
-export function categoricalSeries(theme: ChartTheme): string[] {
-  return [
-    theme['series-1'],
-    theme['series-2'],
-    theme['series-3'],
-    theme['series-4'],
-    theme['series-5'],
-    theme['series-6'],
-    theme['series-7'],
-    theme['series-8'],
-  ]
-}

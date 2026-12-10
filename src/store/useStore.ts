@@ -805,5 +805,3 @@ export const useStore = create<StoreState>()(
     },
   ),
 )
-
-export const useSettings = () => useStore((s) => s.settings)

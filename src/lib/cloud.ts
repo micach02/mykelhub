@@ -124,10 +124,6 @@ export function checkAnonKey(key: string): KeyVerdict {
   return { ok: false, reason: 'That does not look like a Supabase key.' }
 }
 
-export function configLooksValid(config: CloudConfig): boolean {
-  return urlLooksValid(config.url) && checkAnonKey(config.anonKey).ok
-}
-
 let client: SupabaseClient | null = null
 let clientKey = ''
 

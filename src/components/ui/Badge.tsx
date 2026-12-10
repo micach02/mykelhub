@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { AlertTriangle, CheckCircle2, CircleSlash, Info } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, CircleSlash } from 'lucide-react'
 import { cn } from '../../lib/utils'
 
 export type Tone = 'neutral' | 'good' | 'warning' | 'serious' | 'critical' | 'brand'
@@ -63,14 +63,6 @@ export function StockBadge({ level }: { level: 'out' | 'low' | 'ok' }) {
   return (
     <Badge tone="good" icon={<CheckCircle2 size={12} aria-hidden />}>
       In stock
-    </Badge>
-  )
-}
-
-export function InfoBadge({ children }: { children: ReactNode }) {
-  return (
-    <Badge tone="brand" icon={<Info size={12} aria-hidden />}>
-      {children}
     </Badge>
   )
 }
