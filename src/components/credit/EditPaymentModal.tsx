@@ -19,11 +19,13 @@ export function EditPaymentModal({
 }) {
   const fmt = useFormat()
   const updatePayment = useStore((s) => s.updatePayment)
+  const customers = useStore((s) => s.customers)
 
   const [amount, setAmount] = useState('')
   const [method, setMethod] = useState<PaymentMethod>('cash')
   const [paidOn, setPaidOn] = useState('')
   const [note, setNote] = useState('')
+  const [ahead, setAhead] = useState(false)
 
   useEffect(() => {
     if (!payment) return
@@ -31,16 +33,22 @@ export function EditPaymentModal({
     setMethod(payment.method)
     setPaidOn(dayKey(payment.createdAt))
     setNote(payment.note ?? '')
+    setAhead(Boolean(payment.parkingAhead))
   }, [payment])
 
   if (!payment) return null
+
+  // Only someone on a parking fee has months to pay ahead.
+  const customer = customers.find((c) => c.id === payment.customerId)
+  const parks = Boolean(customer?.parkingRate && customer.parkingSince)
 
   const value = Math.max(0, Number(amount) || 0)
   const changed =
     value !== payment.amount ||
     method !== payment.method ||
     paidOn !== dayKey(payment.createdAt) ||
-    (note.trim() || undefined) !== payment.note
+    (note.trim() || undefined) !== payment.note ||
+    ahead !== Boolean(payment.parkingAhead)
 
   function save() {
     if (!payment || value <= 0) return
@@ -66,6 +74,7 @@ export function EditPaymentModal({
       method,
       note: note.trim() || undefined,
       paidAt: when,
+      parkingAhead: ahead,
     })
     toast.success(`Payment corrected to ${fmt.money(value)}.`)
     onClose()
@@ -143,6 +152,28 @@ export function EditPaymentModal({
             </p>
           ) : null}
         </div>
+
+        {parks || payment.parkingAhead ? (
+          <div>
+            <p className="mb-1.5 text-[13px] font-medium text-ink-2">
+              Anything over what was owed
+            </p>
+            <SegmentedControl
+              ariaLabel="What the extra is for"
+              value={ahead ? 'ahead' : 'credit'}
+              onChange={(next) => setAhead(next === 'ahead')}
+              segments={[
+                { value: 'ahead', label: 'Pays parking ahead' },
+                { value: 'credit', label: 'Stays as credit' },
+              ]}
+            />
+            <p className="mt-1.5 text-[12px] text-muted">
+              {ahead
+                ? 'It pays the next months of parking, as many whole months as it covers.'
+                : 'Credit clears whatever comes next, goods on credit included.'}
+            </p>
+          </div>
+        ) : null}
 
         <Field label="Note">
           {(id) => (

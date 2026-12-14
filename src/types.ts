@@ -96,6 +96,13 @@ export interface Payment {
   note?: string
   /** The day the money changed hands, which may not be the day it was typed in. */
   createdAt: string
+  /**
+   * Whatever is left after clearing what they owed pays parking ahead, in
+   * whole months, instead of sitting as credit that the next goods taken on
+   * credit would use up. The months are worked out from the amount, so they
+   * follow any edit to it.
+   */
+  parkingAhead?: boolean
 }
 
 /**

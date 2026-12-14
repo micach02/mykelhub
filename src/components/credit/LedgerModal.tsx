@@ -132,7 +132,8 @@ export function LedgerModal({
             <Button
               variant="primary"
               onClick={() => onRecordPayment(account)}
-              disabled={account.balance <= 0}
+              // Someone who parks can pay ahead with nothing owed.
+              disabled={account.balance <= 0 && !account.parkingActive}
             >
               <Banknote size={15} aria-hidden />
               Record payment
@@ -166,6 +167,15 @@ export function LedgerModal({
               ) : null}
               {account.parks ? (
                 <Badge tone="neutral">Parking {fmt.money(account.parkingRate)}/month</Badge>
+              ) : null}
+              {account.parkingAhead > 0 && account.parkingPaidThrough ? (
+                <Badge tone="good">
+                  Parking paid through{' '}
+                  {account.parkingPaidThrough.toLocaleDateString(fmt.locale, {
+                    month: 'short',
+                    year: 'numeric',
+                  })}
+                </Badge>
               ) : null}
             </div>
           </div>

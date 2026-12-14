@@ -84,10 +84,18 @@ interface StoreState {
     note?: string
     /** The day the money changed hands; defaults to now. */
     paidAt?: string
+    /** The extra beyond what is owed pays parking ahead. */
+    parkingAhead?: boolean
   }) => Payment
   updatePayment: (
     id: ID,
-    patch: { amount?: number; method?: PaymentMethod; note?: string; paidAt?: string },
+    patch: {
+      amount?: number
+      method?: PaymentMethod
+      note?: string
+      paidAt?: string
+      parkingAhead?: boolean
+    },
   ) => void
   deletePayment: (id: ID) => void
 
@@ -493,7 +501,7 @@ export const useStore = create<StoreState>()(
         }))
       },
 
-      recordPayment: ({ customerId, amount, method, note, paidAt }) => {
+      recordPayment: ({ customerId, amount, method, note, paidAt, parkingAhead }) => {
         const payment: Payment = {
           id: uid('pay_'),
           customerId,
@@ -501,6 +509,8 @@ export const useStore = create<StoreState>()(
           method,
           note,
           createdAt: paidAt ?? new Date().toISOString(),
+          // Only written when set, so older payments and this one read alike.
+          ...(parkingAhead ? { parkingAhead: true } : {}),
         }
         set((s) => ({
           // Kept newest-first so the log reads right even when backdated.
@@ -529,12 +539,15 @@ export const useStore = create<StoreState>()(
 
         const amount = patch.amount !== undefined ? round2(patch.amount) : payment.amount
         const method = patch.method ?? payment.method
+        const { parkingAhead: wasAhead, ...rest } = payment
+        const parkingAhead = patch.parkingAhead ?? wasAhead
         const updated: Payment = {
-          ...payment,
+          ...rest,
           amount,
           method,
           note: patch.note !== undefined ? patch.note : payment.note,
           createdAt: patch.paidAt ?? payment.createdAt,
+          ...(parkingAhead ? { parkingAhead: true } : {}),
         }
 
         // The drawer followed the original payment, so it follows the edit:

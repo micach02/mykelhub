@@ -392,6 +392,8 @@ export function Parking() {
                   </div>
                   {!a.parkingActive ? (
                     <Badge tone="neutral">Stopped</Badge>
+                  ) : a.parkingBehind === 0 && a.parkingAhead > 0 ? (
+                    <Badge tone="good">Paid ahead</Badge>
                   ) : a.parkingBehind === 0 ? (
                     <Badge tone="good">Up to date</Badge>
                   ) : (
@@ -402,7 +404,10 @@ export function Parking() {
                 </div>
 
                 <div className="px-4 pb-4">
-                  <ol className="flex flex-wrap gap-2" aria-label="The last six months">
+                  <ol
+                    className="flex flex-wrap gap-2"
+                    aria-label="The last six months, and any paid ahead"
+                  >
                     {strip.map((m) => (
                       <MonthChip key={m.month.toISOString()} month={m} locale={fmt.locale} />
                     ))}
@@ -434,11 +439,12 @@ export function Parking() {
                     <Button
                       size="sm"
                       variant={a.parkingOwed > 0 ? 'primary' : 'secondary'}
-                      disabled={a.balance <= 0}
+                      // With nothing owed, someone still parking can pay ahead.
+                      disabled={a.balance <= 0 && !a.parkingActive}
                       onClick={() => setPayFor(a)}
                     >
                       <Banknote size={14} aria-hidden />
-                      Collect
+                      {a.balance > 0 ? 'Collect' : 'Pay ahead'}
                     </Button>
                     <Menu
                       label={`More for ${c.name}`}

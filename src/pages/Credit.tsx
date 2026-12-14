@@ -512,7 +512,8 @@ export function Credit() {
                           >
                             <Button
                               size="sm"
-                              disabled={account.balance <= 0}
+                              // Someone who parks can pay ahead with nothing owed.
+                              disabled={account.balance <= 0 && !account.parkingActive}
                               onClick={() => setPayingFor(account)}
                             >
                               <Banknote size={14} aria-hidden />

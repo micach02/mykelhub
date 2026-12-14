@@ -48,6 +48,13 @@ export interface Charge {
   amount: number
   label: string
   sale?: Sale
+  /** Parking only: the day this month's fee falls due. */
+  due?: string
+  /**
+   * Parking only: the payment that paid this month ahead. The month is then
+   * billed on the day of that payment rather than on its due day.
+   */
+  paidAheadBy?: ID
 }
 
 /** The collection day when Settings does not say otherwise. */
@@ -78,8 +85,14 @@ function clampDay(day: number): number {
  * then it is not owed, so nobody is behind on a month that is not yet due.
  * Someone who starts after that day still owes for the month, from the day
  * they started; someone who stops before it settles the month as they leave.
+ *
+ * Months paid ahead are billed on the day they were paid instead, due or not.
  */
-export function parkingCharges(customer: Customer, opts: BillingOptions = {}): Charge[] {
+function parkingCharges(
+  customer: Customer,
+  opts: BillingOptions = {},
+  paidAhead: PaidAhead = new Map(),
+): Charge[] {
   if (!customer.parkingRate || customer.parkingRate <= 0 || !customer.parkingSince) return []
   const asOf = opts.asOf ?? new Date()
   const dueDay = clampDay(opts.dueDay ?? DEFAULT_COLLECTION_DAY)
@@ -88,27 +101,117 @@ export function parkingCharges(customer: Customer, opts: BillingOptions = {}): C
   const stopped = customer.parkingUntil ? new Date(customer.parkingUntil) : null
   const end = stopped && stopped < asOf ? stopped : asOf
 
-  const months = monthIndex(end) - monthIndex(start)
-  if (months < 0) return []
+  // Months up to now, and any after that someone has already paid for.
+  const billed = monthIndex(end) - monthIndex(start)
+  const last = Math.max(billed, ...paidAhead.keys())
+  if (last < 0) return []
 
   const charges: Charge[] = []
-  for (let i = 0; i <= months; i++) {
-    const month = new Date(start.getFullYear(), start.getMonth() + i, 1)
-    // Due from the start of the collection day.
-    let due = new Date(month.getFullYear(), month.getMonth(), dueDay)
-    if (due < start) due = start
-    if (stopped && due > stopped) due = stopped
-    // This month's day has not come yet.
-    if (due > asOf) continue
+  for (let i = 0; i <= last; i++) {
+    const { month, due } = feeMonth(start, stopped, dueDay, i)
+    const ahead = paidAhead.get(i)
+    // This month's day has not come yet, and nobody has paid it ahead.
+    if (!ahead && (i > billed || due > asOf)) continue
+    const name = month.toLocaleDateString('en-PH', { month: 'long', year: 'numeric' })
     charges.push({
       id: `park_${customer.id}_${month.getFullYear()}_${month.getMonth()}`,
       kind: 'parking',
-      at: due.toISOString(),
+      at: ahead ? ahead.at : due.toISOString(),
       amount: customer.parkingRate,
-      label: `Parking for ${month.toLocaleDateString('en-PH', { month: 'long', year: 'numeric' })}`,
+      label: ahead ? `Parking for ${name}, paid ahead` : `Parking for ${name}`,
+      due: due.toISOString(),
+      paidAheadBy: ahead?.paymentId,
     })
   }
   return charges
+}
+
+/** The i-th month someone parks, counting from the month they started, and when its fee falls due. */
+function feeMonth(
+  start: Date,
+  stopped: Date | null,
+  dueDay: number,
+  i: number,
+): { month: Date; due: Date } {
+  const month = new Date(start.getFullYear(), start.getMonth() + i, 1)
+  // Due from the start of the collection day.
+  let due = new Date(month.getFullYear(), month.getMonth(), dueDay)
+  if (due < start) due = start
+  if (stopped && due > stopped) due = stopped
+  return { month, due }
+}
+
+/** Most months one payment pays ahead, so a slip of the finger cannot bill years. */
+export const MAX_MONTHS_AHEAD = 24
+
+/** The months paid ahead, by their place counting from the first month parked. */
+type PaidAhead = Map<number, { at: string; paymentId: ID }>
+
+/**
+ * The parking months paid ahead. A payment marked `parkingAhead` first clears
+ * whatever was owed when it was made, goods and parking, oldest first. What is
+ * left, with any credit already on the account, pays the months not yet due,
+ * in order, as many whole months as it covers.
+ *
+ * Those months are billed on the day of the payment, not on their due day, so
+ * goods taken on credit afterwards are owed in their own right rather than
+ * quietly using up the parking money. Worked out on read like the fees
+ * themselves: edit or delete the payment and the months follow it.
+ */
+function monthsPaidAhead(
+  customer: Customer,
+  goods: Charge[],
+  payments: Payment[],
+  dueDay: number,
+): PaidAhead {
+  const bought: PaidAhead = new Map()
+  const rate = customer.parkingRate ?? 0
+  if (rate <= 0 || !customer.parkingSince) return bought
+
+  const theirs = payments
+    .filter((p) => p.customerId === customer.id)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  if (!theirs.some((p) => p.parkingAhead)) return bought
+
+  const start = new Date(customer.parkingSince)
+  if (Number.isNaN(start.getTime())) return bought
+  const stopped = customer.parkingUntil ? new Date(customer.parkingUntil) : null
+  // Nothing after the month they stopped is owed, so nothing after it is paid for.
+  const lastMonth = stopped ? monthIndex(stopped) - monthIndex(start) : Infinity
+
+  // The first month a later payment could still pay ahead.
+  let next = 0
+  for (const payment of theirs) {
+    if (!payment.parkingAhead) continue
+    const t = payment.createdAt
+    const when = new Date(t)
+    if (Number.isNaN(when.getTime())) continue
+
+    // Everything paid in by then, this payment included, against everything
+    // owed by then: goods, months already due, and months paid ahead before.
+    const paidIn = theirs.reduce((sum, p) => (p.createdAt <= t ? sum + p.amount : sum), 0)
+    let owed = goods.reduce((sum, c) => (c.at <= t ? sum + c.amount : sum), 0)
+    owed += bought.size * rate
+    // No month after the payment's own can have fallen due by then.
+    const upTo = Math.min(lastMonth, monthIndex(when) - monthIndex(start))
+    let firstNotDue = 0
+    for (; firstNotDue <= upTo; firstNotDue++) {
+      if (feeMonth(start, stopped, dueDay, firstNotDue).due > when) break
+      if (!bought.has(firstNotDue)) owed += rate
+    }
+
+    let left = paidIn - owed
+    let month = Math.max(firstNotDue, next)
+    let count = 0
+    while (left >= rate - 0.005 && month <= lastMonth && count < MAX_MONTHS_AHEAD) {
+      bought.set(month, { at: t, paymentId: payment.id })
+      left -= rate
+      month++
+      count++
+    }
+    next = Math.max(next, month)
+  }
+  return bought
 }
 
 function goodsCharges(customerId: ID, sales: Sale[]): Charge[] {
@@ -127,15 +230,42 @@ function goodsCharges(customerId: ID, sales: Sale[]): Charge[] {
   return out
 }
 
-/** Every charge against a customer, goods and parking, oldest first. */
-export function chargesFor(
+/**
+ * Every charge against a customer, goods and parking, oldest first. Payments
+ * are needed because a payment can pay parking ahead, which bills those
+ * months early.
+ */
+function chargesFor(
   customer: Customer,
   sales: Sale[],
+  payments: Payment[],
   opts: BillingOptions = {},
 ): Charge[] {
-  return [...goodsCharges(customer.id, sales), ...parkingCharges(customer, opts)].sort((a, b) =>
+  const goods = goodsCharges(customer.id, sales)
+  const dueDay = clampDay(opts.dueDay ?? DEFAULT_COLLECTION_DAY)
+  const ahead = monthsPaidAhead(customer, goods, payments, dueDay)
+  return [...goods, ...parkingCharges(customer, opts, ahead)].sort((a, b) =>
     a.at.localeCompare(b.at),
   )
+}
+
+/**
+ * The parking months one payment paid ahead, oldest first. Works for a payment
+ * not saved yet too: pass it in with the rest to see what it would cover.
+ */
+export function monthsPaidAheadBy(
+  customer: Customer,
+  sales: Sale[],
+  payments: Payment[],
+  paymentId: ID,
+  opts: BillingOptions = {},
+): Array<{ month: Date; amount: number }> {
+  return chargesFor(customer, sales, payments, opts)
+    .filter((c) => c.paidAheadBy === paymentId && c.due)
+    .map((c) => {
+      const due = new Date(c.due as string)
+      return { month: new Date(due.getFullYear(), due.getMonth(), 1), amount: c.amount }
+    })
 }
 
 /** How much of each charge the payments have covered, oldest charge first. */
@@ -175,7 +305,9 @@ export interface Account {
   parkingBilled: number
   parkingCovered: number
   parkingBehind: number
-  /** Last month whose parking fee is fully covered. */
+  /** Months paid for ahead that have not fallen due yet. */
+  parkingAhead: number
+  /** Last month whose parking fee is fully covered, months paid ahead included. */
   parkingPaidThrough: Date | null
 }
 
@@ -193,10 +325,11 @@ export function buildAccounts(
   }
 
   const accounts = new Map<ID, Account>()
+  const asOf = opts.asOf ?? new Date()
 
   for (const customer of customers) {
-    const charges = chargesFor(customer, sales, opts)
     const paid = paidByCustomer.get(customer.id) ?? []
+    const charges = chargesFor(customer, sales, paid, opts)
 
     const totalCharged = charges.reduce((sum, c) => sum + c.amount, 0)
     const totalPaid = paid.reduce((sum, p) => sum + p.amount, 0)
@@ -206,6 +339,7 @@ export function buildAccounts(
     let parkingOwed = 0
     let parkingBilled = 0
     let parkingCovered = 0
+    let parkingAhead = 0
     let parkingPaidThrough: Date | null = null
     let oldestUnpaidAt: string | null = null
 
@@ -218,7 +352,10 @@ export function buildAccounts(
         parkingOwed += short
         if (short <= 0.0001) {
           parkingCovered++
-          parkingPaidThrough = new Date(charge.at)
+          // The month it is for, which a month paid ahead is not billed in.
+          const due = new Date(charge.due ?? charge.at)
+          if (parkingPaidThrough === null || due > parkingPaidThrough) parkingPaidThrough = due
+          if (due > asOf) parkingAhead++
         }
       } else {
         goodsOwed += short
@@ -253,6 +390,7 @@ export function buildAccounts(
       parkingBilled,
       parkingCovered,
       parkingBehind: parkingBilled - parkingCovered,
+      parkingAhead,
       parkingPaidThrough,
     })
   }
@@ -286,7 +424,7 @@ export function outstandingCharges(
   payments: Payment[],
   opts: BillingOptions = {},
 ): OutstandingCharge[] {
-  const charges = chargesFor(customer, sales, opts)
+  const charges = chargesFor(customer, sales, payments, opts)
   const totalPaid = payments
     .filter((p) => p.customerId === customer.id)
     .reduce((sum, p) => sum + p.amount, 0)
@@ -396,7 +534,7 @@ export function paymentAllocation(
   paymentId: ID,
   opts: BillingOptions = {},
 ): AppliedTo[] {
-  const charges = chargesFor(customer, sales, opts)
+  const charges = chargesFor(customer, sales, payments, opts)
   const theirs = payments
     .filter((p) => p.customerId === customer.id)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
@@ -468,16 +606,21 @@ export function buildLedger(
   payments: Payment[],
   opts: BillingOptions = {},
 ): LedgerEntry[] {
-  const rows: Array<Omit<LedgerEntry, 'runningBalance'>> = chargesFor(customer, sales, opts).map(
-    (charge) => ({
-      id: charge.id,
-      kind: charge.kind,
-      at: charge.at,
-      amount: charge.amount,
-      description: charge.label,
-      sale: charge.sale,
-    }),
-  )
+  // A month paid ahead is billed at the moment of its payment. Charges go in
+  // first and the sort is stable, so it lands just before that payment.
+  const rows: Array<Omit<LedgerEntry, 'runningBalance'>> = chargesFor(
+    customer,
+    sales,
+    payments,
+    opts,
+  ).map((charge) => ({
+    id: charge.id,
+    kind: charge.kind,
+    at: charge.at,
+    amount: charge.amount,
+    description: charge.label,
+    sale: charge.sale,
+  }))
 
   for (const payment of payments) {
     if (payment.customerId !== customer.id) continue
@@ -587,6 +730,7 @@ export interface ParkingMonth {
  * paid, unpaid, or not yet due. Payments are applied oldest charge first, the
  * same way the balance is worked out, so the strip always agrees with what
  * they owe. Months before they started or after they stopped are left out.
+ * Months paid ahead follow the current one, up to `count` of them.
  */
 export function parkingMonths(
   customer: Customer,
@@ -598,7 +742,7 @@ export function parkingMonths(
   if (!customer.parkingRate || customer.parkingRate <= 0 || !customer.parkingSince) return []
   const asOf = opts.asOf ?? new Date()
 
-  const charges = chargesFor(customer, sales, opts)
+  const charges = chargesFor(customer, sales, payments, opts)
   const paid = payments
     .filter((p) => p.customerId === customer.id)
     .reduce((sum, p) => sum + p.amount, 0)
@@ -609,7 +753,8 @@ export function parkingMonths(
     if (charge.kind !== 'parking') return
     const short = charge.amount - covered[i]
     billed.set(
-      monthIndex(new Date(charge.at)),
+      // The month the fee is for: one paid ahead is billed in an earlier one.
+      monthIndex(new Date(charge.due ?? charge.at)),
       short <= 0.0001 ? 'paid' : covered[i] > 0.0001 ? 'part' : 'unpaid',
     )
   })
@@ -617,9 +762,11 @@ export function parkingMonths(
   const first = monthIndex(new Date(customer.parkingSince))
   const last = customer.parkingUntil ? monthIndex(new Date(customer.parkingUntil)) : Infinity
   const current = monthIndex(asOf)
+  const lastBilled = Math.max(current, ...billed.keys())
+  const to = Math.min(lastBilled, current + count)
 
   const out: ParkingMonth[] = []
-  for (let m = current - count + 1; m <= current; m++) {
+  for (let m = current - count + 1; m <= to; m++) {
     if (m < first || m > last) continue
     out.push({
       month: new Date(Math.floor(m / 12), m % 12, 1),

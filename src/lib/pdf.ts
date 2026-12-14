@@ -77,13 +77,26 @@ export interface ReceiptInput {
   customer: Customer
   balanceBefore: number
   balanceAfter: number
+  /** Parking months this payment paid ahead, billed along with it. */
+  paidAhead?: number
+  /** What this payment left over beyond everything owed. */
+  creditAfter?: number
   /** What this payment settled, oldest charge first. */
   settled?: AppliedTo[]
   meta: DocumentMeta
 }
 
 export async function buildReceiptPdf(opts: ReceiptInput) {
-  const { payment, customer, balanceBefore, balanceAfter, settled = [], meta } = opts
+  const {
+    payment,
+    customer,
+    balanceBefore,
+    balanceAfter,
+    paidAhead = 0,
+    creditAfter = 0,
+    settled = [],
+    meta,
+  } = opts
   const doc = await newDocument()
   const money = (v: number) => plainMoney(v, meta.currency, meta.locale)
 
@@ -121,9 +134,12 @@ export async function buildReceiptPdf(opts: ReceiptInput) {
           0,
         )
       : 0
+  const showAhead = paidAhead > 0
+  const showCredit = creditAfter > 0.005
+  const totalLines = 3 + (showAhead ? 1 : 0) + (showCredit ? 1 : 0)
   const height =
     8 + 5 + 6 + 11 + wordsLines.length * 4 + 6 + rows.length * 5 + settledHeight +
-    8 + 3 * 5 + 4 + 12
+    8 + totalLines * 5 + 4 + 12
   let y = Math.max(16, (PAGE_HEIGHT - height) / 2)
 
   /**
@@ -236,14 +252,13 @@ export async function buildReceiptPdf(opts: ReceiptInput) {
   }
 
   y += 2
-  needRoom(34)
+  needRoom(34 + (totalLines - 3) * 5)
   dashed(y)
   y += 5
 
-  const totals: Array<[string, string]> = [
-    ['Balance before', money(balanceBefore)],
-    ['This payment', `- ${money(payment.amount)}`],
-  ]
+  const totals: Array<[string, string]> = [['Balance before', money(balanceBefore)]]
+  if (showAhead) totals.push(['Parking paid ahead', `+ ${money(paidAhead)}`])
+  totals.push(['This payment', `- ${money(payment.amount)}`])
   doc.setFontSize(9)
   for (const [label, value] of totals) {
     doc.setTextColor(90)
@@ -259,6 +274,14 @@ export async function buildReceiptPdf(opts: ReceiptInput) {
   doc.text('Balance now', left, y)
   doc.text(money(balanceAfter), right, y, { align: 'right' })
   y += 5
+
+  if (showCredit) {
+    doc.setFont('helvetica', 'normal').setFontSize(9).setTextColor(90)
+    doc.text('Kept as credit', left, y)
+    doc.setTextColor(0)
+    doc.text(money(creditAfter), right, y, { align: 'right' })
+    y += 5
+  }
 
   dashed(y)
   y += 5

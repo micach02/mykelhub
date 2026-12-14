@@ -4,7 +4,7 @@ import { Modal } from '../ui/Modal'
 import { Button } from '../ui/Button'
 import { useStore } from '../../store/useStore'
 import { useFormat } from '../../lib/useFormat'
-import { buildLedger, paymentAllocation } from '../../lib/analytics'
+import { buildLedger, monthsPaidAheadBy, paymentAllocation } from '../../lib/analytics'
 import { amountInWords } from '../../lib/words'
 import { paymentMethodLabel } from '../../lib/labels'
 import { downloadReceiptPdf } from '../../lib/pdf'
@@ -67,11 +67,23 @@ export function PaymentReceiptModal({
   const showGroupHeadings = groups.length > 1
 
   const balances = useMemo(() => {
-    if (!customer || !payment) return { before: 0, after: 0 }
+    if (!customer || !payment) return { before: 0, after: 0, paidAhead: 0, credit: 0 }
     const entry = buildLedger(customer, sales, payments, { dueDay }).find((e) => e.id === payment.id)
-    const after = Math.max(0, entry?.runningBalance ?? 0)
-    return { before: after + payment.amount, after }
-  }, [customer, payment, sales, payments])
+    const running = entry?.runningBalance ?? 0
+    // Months this payment paid ahead were billed with it, so they were not
+    // owed before it: the balance before leaves them out.
+    const paidAhead = monthsPaidAheadBy(customer, sales, payments, payment.id, { dueDay }).reduce(
+      (sum, m) => sum + m.amount,
+      0,
+    )
+    return {
+      before: Math.max(0, running + payment.amount - paidAhead),
+      after: Math.max(0, running),
+      paidAhead,
+      // Paid beyond everything owed, months ahead included.
+      credit: Math.max(0, -running),
+    }
+  }, [customer, payment, sales, payments, dueDay])
 
   if (!payment || !customer) return null
 
@@ -87,6 +99,8 @@ export function PaymentReceiptModal({
         customer,
         balanceBefore: balances.before,
         balanceAfter: balances.after,
+        paidAhead: balances.paidAhead,
+        creditAfter: balances.credit,
         settled,
         meta,
       })
@@ -205,6 +219,12 @@ export function PaymentReceiptModal({
             <dt className="text-ink-2">Balance before</dt>
             <dd className="tnum text-ink">{fmt.money(balances.before)}</dd>
           </div>
+          {balances.paidAhead > 0 ? (
+            <div className="flex justify-between gap-3">
+              <dt className="text-ink-2">Parking paid ahead</dt>
+              <dd className="tnum text-ink">+{fmt.money(balances.paidAhead)}</dd>
+            </div>
+          ) : null}
           <div className="flex justify-between gap-3">
             <dt className="text-ink-2">This payment</dt>
             <dd className="tnum text-ink">&minus;{fmt.money(payment.amount)}</dd>
@@ -213,6 +233,12 @@ export function PaymentReceiptModal({
             <dt className="font-semibold text-ink">Balance now</dt>
             <dd className="tnum font-semibold text-ink">{fmt.money(balances.after)}</dd>
           </div>
+          {balances.credit > 0.005 ? (
+            <div className="flex justify-between gap-3">
+              <dt className="text-ink-2">Kept as credit</dt>
+              <dd className="tnum text-ink">{fmt.money(balances.credit)}</dd>
+            </div>
+          ) : null}
         </dl>
 
         {balances.after > 0 && meta.collectionDue ? (
