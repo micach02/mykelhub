@@ -487,7 +487,7 @@ export function Parking() {
       <Card className="mt-4">
         <CardHeader
           title="Recent payments"
-          subtitle="From people who park. One payment clears the oldest thing owed, parking or goods."
+          subtitle="From people who park. Collected here, a payment pays parking before goods."
         />
         {recentPayments.length === 0 ? (
           <EmptyState
@@ -529,6 +529,7 @@ export function Parking() {
         account={payFor ? (accounts.get(payFor.customerId) ?? payFor) : null}
         onClose={() => setPayFor(null)}
         onRecorded={setReceiptFor}
+        focus="parking"
       />
 
       <PaymentReceiptModal

@@ -25,6 +25,7 @@ export function EditPaymentModal({
   const [method, setMethod] = useState<PaymentMethod>('cash')
   const [paidOn, setPaidOn] = useState('')
   const [note, setNote] = useState('')
+  const [first, setFirst] = useState(false)
   const [ahead, setAhead] = useState(false)
 
   useEffect(() => {
@@ -33,12 +34,13 @@ export function EditPaymentModal({
     setMethod(payment.method)
     setPaidOn(dayKey(payment.createdAt))
     setNote(payment.note ?? '')
+    setFirst(Boolean(payment.parkingFirst))
     setAhead(Boolean(payment.parkingAhead))
   }, [payment])
 
   if (!payment) return null
 
-  // Only someone on a parking fee has months to pay ahead.
+  // Only someone on a parking fee has parking to pay first or ahead.
   const customer = customers.find((c) => c.id === payment.customerId)
   const parks = Boolean(customer?.parkingRate && customer.parkingSince)
 
@@ -48,7 +50,8 @@ export function EditPaymentModal({
     method !== payment.method ||
     paidOn !== dayKey(payment.createdAt) ||
     (note.trim() || undefined) !== payment.note ||
-    ahead !== Boolean(payment.parkingAhead)
+    first !== Boolean(payment.parkingFirst) ||
+    (!first && ahead !== Boolean(payment.parkingAhead))
 
   function save() {
     if (!payment || value <= 0) return
@@ -74,7 +77,9 @@ export function EditPaymentModal({
       method,
       note: note.trim() || undefined,
       paidAt: when,
-      parkingAhead: ahead,
+      parkingFirst: first,
+      // Paying parking first already pays months ahead with what it has left.
+      parkingAhead: !first && ahead,
     })
     toast.success(`Payment corrected to ${fmt.money(value)}.`)
     onClose()
@@ -153,26 +158,48 @@ export function EditPaymentModal({
           ) : null}
         </div>
 
-        {parks || payment.parkingAhead ? (
-          <div>
-            <p className="mb-1.5 text-[13px] font-medium text-ink-2">
-              Anything over what was owed
-            </p>
-            <SegmentedControl
-              ariaLabel="What the extra is for"
-              value={ahead ? 'ahead' : 'credit'}
-              onChange={(next) => setAhead(next === 'ahead')}
-              segments={[
-                { value: 'ahead', label: 'Pays parking ahead' },
-                { value: 'credit', label: 'Stays as credit' },
-              ]}
-            />
-            <p className="mt-1.5 text-[12px] text-muted">
-              {ahead
-                ? 'It pays the next months of parking, as many whole months as it covers.'
-                : 'Credit clears whatever comes next, goods on credit included.'}
-            </p>
-          </div>
+        {parks || payment.parkingAhead || payment.parkingFirst ? (
+          <>
+            <div>
+              <p className="mb-1.5 text-[13px] font-medium text-ink-2">What is it for?</p>
+              <SegmentedControl
+                ariaLabel="What the payment is for"
+                value={first ? 'parking' : 'all'}
+                onChange={(next) => setFirst(next === 'parking')}
+                segments={[
+                  { value: 'parking', label: 'Parking first' },
+                  { value: 'all', label: 'Everything owed' },
+                ]}
+              />
+              <p className="mt-1.5 text-[12px] text-muted">
+                {first
+                  ? 'Pays unpaid parking, then the next months ahead. Only what is left goes to goods.'
+                  : 'Clears the oldest thing owed first, goods or parking.'}
+              </p>
+            </div>
+
+            {first ? null : (
+              <div>
+                <p className="mb-1.5 text-[13px] font-medium text-ink-2">
+                  Anything over what was owed
+                </p>
+                <SegmentedControl
+                  ariaLabel="What the extra is for"
+                  value={ahead ? 'ahead' : 'credit'}
+                  onChange={(next) => setAhead(next === 'ahead')}
+                  segments={[
+                    { value: 'ahead', label: 'Pays parking ahead' },
+                    { value: 'credit', label: 'Stays as credit' },
+                  ]}
+                />
+                <p className="mt-1.5 text-[12px] text-muted">
+                  {ahead
+                    ? 'It pays the next months of parking, as many whole months as it covers.'
+                    : 'Credit clears whatever comes next, goods on credit included.'}
+                </p>
+              </div>
+            )}
+          </>
         ) : null}
 
         <Field label="Note">

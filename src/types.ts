@@ -103,6 +103,12 @@ export interface Payment {
    * follow any edit to it.
    */
   parkingAhead?: boolean
+  /**
+   * Pays parking before anything else: unpaid months first, then the months
+   * not yet due, in whole months. Only what is left goes to goods. Without
+   * it, a payment clears the oldest thing owed first, whatever it was for.
+   */
+  parkingFirst?: boolean
 }
 
 /**
