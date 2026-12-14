@@ -1,5 +1,11 @@
 import type { RowInput } from 'jspdf-autotable'
-import { lineLabel, type Account, type AppliedTo, type OutstandingCharge } from './analytics'
+import {
+  lineLabel,
+  type Account,
+  type AppliedTo,
+  type OutstandingCharge,
+  type UpcomingParking,
+} from './analytics'
 import { amountInWords } from './words'
 import { paymentMethodLabel } from './labels'
 import type { Customer, Payment } from '../types'
@@ -315,6 +321,8 @@ export interface StatementInput {
   account: Account
   /** Only what is still owed, oldest first. */
   outstanding: OutstandingCharge[]
+  /** Next month's parking, asked for in advance on top of what is owed. */
+  advance?: UpcomingParking | null
   meta: DocumentMeta
 }
 
@@ -340,6 +348,15 @@ async function renderStatement(
   const money = (v: number) => plainMoney(v, meta.currency, meta.locale)
   const date = (iso: string) => new Date(iso).toLocaleDateString(meta.locale)
 
+  // Next month's parking, when asked for in advance. Credit already on the
+  // account goes toward it, so the total is what they actually hand over.
+  const advance = opts.advance ?? null
+  const advanceName = advance
+    ? advance.month.toLocaleDateString(meta.locale, { month: 'long', year: 'numeric' })
+    : ''
+  const creditUsed = advance ? Math.min(account.credit, advance.amount) : 0
+  const totalDue = account.balance + (advance ? advance.amount - creditUsed : 0)
+
   const M = 14
   let y = 18
 
@@ -361,18 +378,22 @@ async function renderStatement(
 
   doc.setFontSize(7.5).setTextColor(110)
   doc.text('ACCOUNT', M, y)
-  doc.text('BALANCE DUE', PAGE_WIDTH - M, y, { align: 'right' })
+  doc.text(advance ? 'TOTAL TO PAY' : 'BALANCE DUE', PAGE_WIDTH - M, y, { align: 'right' })
   y += 5
 
   doc.setFont('helvetica', 'bold').setFontSize(13).setTextColor(0)
   doc.text(customer.name, M, y)
   doc.setFontSize(17)
-  doc.text(money(account.balance), PAGE_WIDTH - M, y + 1, { align: 'right' })
+  doc.text(money(totalDue), PAGE_WIDTH - M, y + 1, { align: 'right' })
   y += 5
 
   doc.setFont('helvetica', 'normal').setFontSize(9).setTextColor(70)
   if (customer.phone) doc.text(customer.phone, M, y)
-  if (account.balance <= 0) doc.text('Fully settled', PAGE_WIDTH - M, y, { align: 'right' })
+  if (advance) {
+    doc.text(`Includes ${advanceName} parking, in advance`, PAGE_WIDTH - M, y, { align: 'right' })
+  } else if (account.balance <= 0) {
+    doc.text('Fully settled', PAGE_WIDTH - M, y, { align: 'right' })
+  }
   y += 5
 
   doc.setFontSize(8).setTextColor(110)
@@ -389,6 +410,7 @@ async function renderStatement(
   // its rows add up to what is still due.
   const body: RowInput[] = []
   const endsCharge = new Set<number>()
+  const muted = { fontStyle: 'italic' as const, textColor: 90 }
   for (const row of outstanding) {
     // Parking has no items: it is one month at the monthly rate.
     const lines =
@@ -409,12 +431,43 @@ async function renderStatement(
       body.push([n === 0 ? date(row.at) : '', line.label, line.unit, money(line.amount)])
     })
     if (row.paid > 0.001) {
-      const muted = { fontStyle: 'italic' as const, textColor: 90 }
       body.push([
         '',
         { content: 'Less part paid', styles: muted },
         '',
         { content: `- ${money(row.paid)}`, styles: muted },
+      ])
+    }
+    endsCharge.add(body.length - 1)
+  }
+
+  // The month ahead sits under its own heading: it is not owed yet, it is
+  // being asked for early. Dated by when it would otherwise fall due.
+  if (advance) {
+    body.push([
+      {
+        content: 'IN ADVANCE',
+        colSpan: 4,
+        styles: {
+          fontStyle: 'bold',
+          fontSize: 7,
+          textColor: 110,
+          cellPadding: { top: 3, bottom: 1, left: 1.6, right: 1.6 },
+        },
+      },
+    ])
+    body.push([
+      date(advance.due.toISOString()),
+      `Parking for ${advanceName}`,
+      money(advance.amount),
+      money(advance.amount),
+    ])
+    if (creditUsed > 0.001) {
+      body.push([
+        '',
+        { content: 'Less credit on account', styles: muted },
+        '',
+        { content: `- ${money(creditUsed)}`, styles: muted },
       ])
     }
     endsCharge.add(body.length - 1)
@@ -440,8 +493,8 @@ async function renderStatement(
         : [[{ content: 'Nothing outstanding. This account is fully settled.', colSpan: 4 }]],
     foot: [
       [
-        { content: 'Total due', colSpan: 3 },
-        { content: money(account.balance), styles: right },
+        { content: advance ? 'Total to pay' : 'Total due', colSpan: 3 },
+        { content: money(totalDue), styles: right },
       ],
     ],
     theme: 'plain',
@@ -474,7 +527,7 @@ async function renderStatement(
     },
   })
 
-  if (account.balance > 0) {
+  if (totalDue > 0.005) {
     const tableEnd = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY
     await drawPaymentQrs(doc, tableEnd + 10, M)
   }

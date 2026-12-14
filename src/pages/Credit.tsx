@@ -30,6 +30,7 @@ import {
   ageBucket,
   agingBreakdown,
   buildAccounts,
+  nextParkingMonth,
   outstandingCharges,
   paymentsBetween,
   type Account,
@@ -142,12 +143,22 @@ export function Credit() {
 
   const pager = usePagination(rows, 25, [query, filter, sort])
 
-  /** One PDF holding a statement for everyone who owes something. */
-  async function downloadEveryStatement() {
+  /**
+   * One PDF holding a statement for everyone who owes something. With
+   * `withAdvance`, everyone still parking is also asked for next month's fee
+   * in advance, so a parker who owes nothing gets a statement for that alone.
+   */
+  async function downloadEveryStatement(withAdvance = false) {
     const owing = customers
-      .map((c) => ({ customer: c, account: accounts.get(c.id)! }))
-      .filter(({ account }) => account && account.balance > 0)
-      .sort((a, b) => b.account.balance - a.account.balance)
+      .map((c) => {
+        const account = accounts.get(c.id)!
+        const advance = withAdvance ? nextParkingMonth(c, sales, payments, { dueDay }) : null
+        const total =
+          account.balance + (advance ? advance.amount - Math.min(account.credit, advance.amount) : 0)
+        return { customer: c, account, advance, total }
+      })
+      .filter(({ account, total }) => account && total > 0.005)
+      .sort((a, b) => b.total - a.total)
 
     if (owing.length === 0) {
       toast.info('Nobody owes anything, so there is nothing to send out.')
@@ -157,10 +168,11 @@ export function Credit() {
     setSavingAll(true)
     try {
       await downloadAllStatementsPdf(
-        owing.map(({ customer, account }) => ({
+        owing.map(({ customer, account, advance }) => ({
           customer,
           account,
           outstanding: outstandingCharges(customer, sales, payments, { dueDay }),
+          advance,
           meta,
         })),
       )
@@ -262,6 +274,12 @@ export function Credit() {
                   label: 'Statements for everyone (PDF)',
                   icon: <FileText size={15} />,
                   onSelect: () => void downloadEveryStatement(),
+                  disabled: savingAll,
+                },
+                allAccounts.some((a) => a.parkingActive) && {
+                  label: 'Statements with 1 month parking in advance (PDF)',
+                  icon: <FileText size={15} />,
+                  onSelect: () => void downloadEveryStatement(true),
                   disabled: savingAll,
                 },
                 {

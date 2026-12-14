@@ -16,6 +16,7 @@ import {
   AGE_LABELS,
   ageBucket,
   buildLedger,
+  nextParkingMonth,
   outstandingCharges,
   type Account,
 } from '../../lib/analytics'
@@ -66,6 +67,13 @@ export function LedgerModal({
     [customer, sales, payments, dueDay],
   )
 
+  // The month of parking a statement can ask for in advance, for someone
+  // still parking.
+  const upcoming = useMemo(
+    () => (customer ? nextParkingMonth(customer, sales, payments, { dueDay }) : null),
+    [customer, sales, payments, dueDay],
+  )
+
   // Newest first, ten at a time, so a long history does not turn the dialog
   // into a scroll. Another customer starts back on the first page.
   const pager = usePagination(entries, 10, [customer?.id])
@@ -74,7 +82,8 @@ export function LedgerModal({
 
   const bucket = ageBucket(account.daysOutstanding)
 
-  async function download() {
+  /** With `withAdvance`, next month's parking is added on top of what is owed. */
+  async function download(withAdvance = false) {
     if (!customer || !account) return
     setSaving(true)
     try {
@@ -82,6 +91,7 @@ export function LedgerModal({
         customer,
         account,
         outstanding: unpaid,
+        advance: withAdvance ? upcoming : null,
         meta,
       })
     } catch {
@@ -110,6 +120,15 @@ export function LedgerModal({
                   label: 'Download statement (PDF)',
                   icon: <Download size={15} />,
                   onSelect: () => void download(),
+                  disabled: saving,
+                },
+                upcoming && {
+                  label: `Statement with ${upcoming.month.toLocaleDateString(fmt.locale, {
+                    month: 'short',
+                    year: 'numeric',
+                  })} parking in advance (PDF)`,
+                  icon: <Download size={15} />,
+                  onSelect: () => void download(true),
                   disabled: saving,
                 },
                 onEdit && {

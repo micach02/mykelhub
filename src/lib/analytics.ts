@@ -268,6 +268,46 @@ export function monthsPaidAheadBy(
     })
 }
 
+export interface UpcomingParking {
+  /** The first of the month. */
+  month: Date
+  /** When its fee falls due. */
+  due: Date
+  amount: number
+}
+
+/**
+ * The next month of parking nobody has been billed for yet: the one after
+ * every month already due and every month paid ahead. It is what a statement
+ * can ask for in advance. Null for someone not parking or who has stopped.
+ */
+export function nextParkingMonth(
+  customer: Customer,
+  sales: Sale[],
+  payments: Payment[],
+  opts: BillingOptions = {},
+): UpcomingParking | null {
+  const rate = customer.parkingRate ?? 0
+  if (rate <= 0 || !customer.parkingSince || customer.parkingUntil) return null
+  const start = new Date(customer.parkingSince)
+  if (Number.isNaN(start.getTime())) return null
+  const dueDay = clampDay(opts.dueDay ?? DEFAULT_COLLECTION_DAY)
+
+  const first = monthIndex(start)
+  const billed = new Set(
+    chargesFor(customer, sales, payments, opts)
+      .filter((c) => c.kind === 'parking' && c.due)
+      .map((c) => monthIndex(new Date(c.due as string)) - first),
+  )
+  // One more than the months billed is always enough to reach a gap.
+  for (let i = 0; i <= billed.size; i++) {
+    if (billed.has(i)) continue
+    const { month, due } = feeMonth(start, null, dueDay, i)
+    return { month, due, amount: rate }
+  }
+  return null
+}
+
 /** How much of each charge the payments have covered, oldest charge first. */
 function allocate(charges: Charge[], totalPaid: number): number[] {
   let remaining = totalPaid
